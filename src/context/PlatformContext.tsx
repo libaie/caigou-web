@@ -35,38 +35,51 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const { isAuthenticated } = useAuth();
   const hasFetchedRef = useRef(false);
+  const fetchPlatformsPromiseRef = useRef<Promise<void> | null>(null);
 
   const fetchPlatforms = useCallback(async () => {
-    try {
-      // 后端 listAll 已合并用户绑定状态 + loginStatus（定时任务维护）
-      const res = await apiGetPlatformAccounts();
-      if (res.code === 200 && Array.isArray(res.data)) {
-        setPlatforms(res.data.map((p: any) => ({
-          pId: p.pId,
-          platformName: p.platformName,
-          platformCode: p.platformCode,
-          platformLogoUrl: p.platformLogoUrl,
-          platformLoginUrl: p.platformLoginUrl,
-          platformHomeUrl: p.platformHomeUrl,
-          tokenDomain: p.tokenDomain,
-          tokenKey: p.tokenKey,
-          tokenStorageType: p.tokenStorageType,
-          apis: p.apis || [],
-          // 用户绑定状态
-          bindStatus: p.bindStatus ?? 0,
-          loginStatus: p.loginStatus ?? 0,
-          platformUsername: p.platformUsername,
-          platformNickname: p.platformNickname,
-          bindTime: p.bindTime,
-          lastLoginTime: p.lastLoginTime,
-          lastSyncTime: p.lastSyncTime,
-        })));
-      }
-    } catch (e) {
-      console.error('[平台Context] 获取平台数据失败:', e);
-    } finally {
-      setLoading(false);
+    if (fetchPlatformsPromiseRef.current) {
+      return fetchPlatformsPromiseRef.current;
     }
+
+    const promise = (async () => {
+      setLoading(true);
+      try {
+        // 后端 listAll 已合并用户绑定状态 + loginStatus（定时任务维护）
+        const res = await apiGetPlatformAccounts();
+        if (res.code === 200 && Array.isArray(res.data)) {
+          setPlatforms(res.data.map((p: any) => ({
+            pId: p.pId,
+            platformName: p.platformName,
+            platformCode: p.platformCode,
+            platformLogoUrl: p.platformLogoUrl,
+            platformLoginUrl: p.platformLoginUrl,
+            platformHomeUrl: p.platformHomeUrl,
+            tokenDomain: p.tokenDomain,
+            tokenKey: p.tokenKey,
+            token: p.token,
+            tokenStorageType: p.tokenStorageType,
+            apis: p.apis || [],
+            // 用户绑定状态
+            bindStatus: p.bindStatus ?? 0,
+            loginStatus: p.loginStatus ?? 0,
+            platformUsername: p.platformUsername,
+            platformNickname: p.platformNickname,
+            bindTime: p.bindTime,
+            lastLoginTime: p.lastLoginTime,
+            lastSyncTime: p.lastSyncTime,
+          })));
+        }
+      } catch (e) {
+        console.error('[平台Context] 获取平台数据失败:', e);
+      } finally {
+        setLoading(false);
+        fetchPlatformsPromiseRef.current = null;
+      }
+    })();
+
+    fetchPlatformsPromiseRef.current = promise;
+    return promise;
   }, []);
 
   // 前端直接更新单个平台状态（无需请求后端）
@@ -82,7 +95,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       hasFetchedRef.current = true;
       fetchPlatforms();
     } else {
+      hasFetchedRef.current = false;
       setLoading(false);
+      setPlatforms([]);
     }
   }, [isAuthenticated, fetchPlatforms]);
 

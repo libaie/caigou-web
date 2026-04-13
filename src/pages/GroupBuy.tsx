@@ -80,9 +80,16 @@ const GroupBuy = () => {
   // 读取 URL 的 q 参数，自动触发搜索
   useEffect(() => {
     const q = searchParams.get('q');
+    const taskId = searchParams.get('taskId');
+    
     if (q) {
       setSearchQuery(q);
-      setAddProductOpen(true);
+      
+      // 如果没有taskId，说明是从其他地方跳转，需要手动触发搜索
+      // 如果有taskId，说明从Home.tsx跳转，已经触发了扩展采集
+      if (!taskId) {
+        setAddProductOpen(true);
+      }
     }
   }, [searchParams]);
 
@@ -141,7 +148,7 @@ const GroupBuy = () => {
     const platformConfig = platforms.find(p => p.id === platformId);
     const keywords = compareList.map(item => item.name);
     for (const keyword of keywords) {
-      await appendCompare(keyword, platformId, platformConfig);
+      await appendCompare(keyword, platformId, platformConfig as any);
     }
     toast.success(`已追加平台采集任务`);
   }, [compareList, platforms, appendCompare]);

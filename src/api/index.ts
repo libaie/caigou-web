@@ -107,7 +107,6 @@ export const apiGetSubscriptionPlans = (): Promise<Types.TierListRes> => {
   }
   
   // 发起新请求
-  console.log('[API Cache] Tier list miss, fetching...');
   const promise = request.get('/yy/tier/listAll')
     .then(res => {
       if (res.code === 200) {
@@ -158,3 +157,8 @@ export const apiRefreshPlatformToken = (platformId: number): Promise<Types.ApiRe
 // 4.6 同步平台Token（扩展获取后同步到后端）
 export const apiSyncPlatformToken = (platformId: number, token: string|null, tokenExpireTime?: string|null, loginType?: 0 | 1, lastLoginTime?: string): Promise<Types.ApiResponse<null>> =>
   request.post('/yy/platform/syncToken', { platformId, token, tokenExpireTime, loginType, lastLoginTime });
+
+
+// 4.7 数据解密（部分平台数据加密返回，需调用此接口解密）
+export const apiDecryptData = (data: Types.DecryptDataReq): Promise<Types.ApiResponse> =>
+  request.post('/yy/platform/data/decrypt', data);

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { motion } from 'motion/react';
 import {
   DndContext,
   closestCenter,
@@ -24,17 +24,7 @@ import type { PlatformWithStatus } from '../context/PlatformContext';
 import { apiSyncPlatformToken, apiUnbindPlatform } from '../api';
 import { toast } from './Toast';
 import { usePlatform } from '../context/PlatformContext';
-import type { TransformInfo } from '@dnd-kit/core';
 import SimpleConfirmModal from './SimpleConfirmModal';
-
-/** 修正拖拽偏移：X 轴 -400, Y 轴 -80 */
-const fixOffsetModifier = ({ transform }: TransformInfo) => {
-  return {
-    ...transform,
-    x: transform.x - 400,
-    y: transform.y - 80,
-  };
-};
 
 /** localStorage key */
 const ORDER_KEY = 'platform_card_order_v1';
@@ -207,7 +197,7 @@ const SortableCard: React.FC<{
 // 主组件
 // ==========================================
 export const AccountManager: React.FC = () => {
-  const { platforms, loading, updatePlatform, refreshPlatforms } = usePlatform();
+  const { platforms, loading, updatePlatform } = usePlatform();
 
   const [savedOrder, setSavedOrder] = useState<string[] | null>(null);
   useEffect(() => { if (savedOrder === null) setSavedOrder(loadOrder()); }, [savedOrder]);
@@ -453,7 +443,7 @@ export const AccountManager: React.FC = () => {
       </motion.div>
 
       {/* 拖拽中的浮动卡片（Ghost）- 使用 modifiers 修正偏移 */}
-      <DragOverlay adjustScale={false} modifiers={[fixOffsetModifier]}>
+      <DragOverlay adjustScale={false}>
         {activePlatform ? (
           <div className="max-sm w-full shadow-2xl shadow-cyan-500/20 opacity-90" style={{ margin: 0 }}>
             <CardContent 

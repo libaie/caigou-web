@@ -24,7 +24,7 @@ const Profile: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [activeMenu, setActiveMenu] = useState<string>(searchParams.get('tab') || 'account');
   const { profile } = useUser();
-  const { platforms, loading: platformLoading } = usePlatform();
+  const { platforms, loading: platformLoading, refreshPlatforms } = usePlatform();
   const navigate = useNavigate();
   const { orders: pendingOrders } = usePendingOrders();
 
@@ -44,6 +44,12 @@ const Profile: React.FC = () => {
       setReminderList([]);
     }
   }, [platforms, platformLoading]);
+
+  useEffect(() => {
+    if (activeMenu === 'account') {
+      refreshPlatforms();
+    }
+  }, [activeMenu, refreshPlatforms]);
 
   const userProfile = profile?.user ? {
     ...profile.user,

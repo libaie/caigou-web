@@ -13,7 +13,7 @@ const fetchWrapper = async (endpoint: string, options: RequestInit = {}) => {
 
   const config: RequestInit = {
     ...options,
-    headers,
+    headers
   };
 
   try {
@@ -64,5 +64,17 @@ export const request = {
   },
   post: <T = any>(url: string, data?: any): Promise<T> => fetchWrapper(url, { method: 'POST', body: JSON.stringify(data) }),
   put: <T = any>(url: string, data?: any): Promise<T> => fetchWrapper(url, { method: 'PUT', body: JSON.stringify(data) }),
-  delete: <T = any>(url: string, data?: any): Promise<T> => fetchWrapper(url, { method: 'DELETE', body: JSON.stringify(data) })
+  delete: <T = any>(url: string, data?: any): Promise<T> => fetchWrapper(url, { method: 'DELETE', body: JSON.stringify(data) }),
+  postForm: <T = any>(url: string, data?: Record<string, any>): Promise<T> => {
+    // 将对象转为 a=1&b=2 的格式
+    const params = new URLSearchParams(data as any).toString();
+    return fetchWrapper(url, { 
+      method: 'POST', 
+      headers: {
+        // 强行覆盖 Content-Type 为表单格式
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: params 
+    });
+  }
 };

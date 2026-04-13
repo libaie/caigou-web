@@ -2,18 +2,103 @@ import { useState } from 'react';
 import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { FiSearch, FiZap, FiShoppingBag, FiActivity } from 'react-icons/fi';
+import { usePlatform } from '../context/PlatformContext';
+import { useExtension, useExtensionListener } from '../hooks/useExtension';
+import { apiDecryptData } from '../api';
+
+// 定义展示所需的商品接口
+export interface StandardProduct {
+  id: string | number;
+  platformCode: string;     // 平台标识
+  platformName: string;     // 平台名称 
+  name: string;         // 药名
+  image: string;        // 图片链接
+  price: string | number; // 价格
+  spec: string;         // 规格
+  manufacturer: string; // 厂家
+  provider: string;     // 供应商/店铺名
+  stock: string | number; // 库存
+  validDate: string;    // 有效期
+}
+
 
 const Home = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
+  const { platforms } = usePlatform();
+  const { sendToExtension} = useExtension();
+  const [productList, setProductList] = useState<StandardProduct[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useExtensionListener("PLATFORM_RESULT", async (resultMsg) => {
+    if (resultMsg.success && resultMsg.data && resultMsg.data.length > 0) {
+      const platformCode = resultMsg.platformCode;
+      const platformName = resultMsg.platformName || "";
+      const dataEncryptType = resultMsg.dataEncrypt || 0;
+
+      const decryptPromises = resultMsg.data.map(async (item: any) => {
+          // 提取加密的核心字符串 (根据药师帮的结构，它在 response.data.o 里)
+          const encryptData = item.response?.data?.o;
+          if (!encryptData) return null;
+
+          const res = await apiDecryptData({platformCode,dataEncryptType,encryptData});
+          if (res.code === 200 && res.data) {
+             let realJson = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+             const wholesales = realJson.data?.wholesales || realJson.wholesales || [];
+             return wholesales.map((w: any) => {
+                const joinCar = w.joinCarMap || {};
+                return {
+                  id: w.wholesaleid || w.drug_id || Math.random().toString(),
+                  platformCode: platformCode,
+                  platformName: platformName,
+                  name: w.drugName || w.drugname || w.cn_name || '未知药品',
+                  image: w.drugimageurl || '',
+                  price: w.price || joinCar.stepPrice?.[0] || '暂无报价',
+                  spec: w.specification || '暂无规格',
+                  manufacturer: w.manufacturer || '未知厂家',
+                  provider: w.provider_name || w.abbreviation || '未知供应商',
+                  stock: joinCar.stockAvailable ?? w.left_amount ?? '充足',
+                  validDate: w.valid_date || joinCar.validDate || '见包装'
+                } as StandardProduct;
+             })
+          }
+
+        });
+      
+        // 并发等待所有解密请求完成
+      const results = await Promise.all(decryptPromises);
+      const newProducts = results.flat().filter(Boolean) as StandardProduct[];
+
+      // 将新抓取并解密的数据追加到列表中，并关闭加载状态
+      setProductList(prev => [...prev, ...newProducts]);
+      setLoading(false);
+    }
+  });
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = searchQuery.trim();
     if (!q) return;
-    // TODO: 跳转到搜索结果页，暂时跳 group-buy 或触发 API
-    navigate(`/group-buy?q=${encodeURIComponent(q)}`);
+    // 获取已授权并登录成功的平台
+    const activePlatforms = platforms
+      .filter(p => p.bindStatus === 1 && p.loginStatus === 1)
+      .map(p => p);
+
+    if (activePlatforms.length === 0) {
+      alert('请先绑定并登录至少一个采购平台');
+      navigate('/profile?tab=account');
+      return;
+    }
+
+    // 生成唯一任务ID
+    const taskId = `search_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const taskData = q.split(/\s+|,|，/) // 支持多关键词搜索，空格或逗号分隔 
+    // 通过window.postMessage通知扩展进行数据采集
+    sendToExtension("BATCH_FETCH", { apiType: "search", taskId, platforms: activePlatforms, taskData });
+
   };
+
+
 
 // TODO: 接入真实 API 获取今日采购清单数量
   const stats = [
@@ -105,7 +190,7 @@ const Home = () => {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        {products.map((product, index) => (
+        {productList.map((product, index) => (
           <motion.div 
             key={product.id}
             initial={{ opacity: 0, y: 30 }}
@@ -116,14 +201,15 @@ const Home = () => {
           >
             {/* 商品图片占位（带呼吸光效） */}
             <div className="h-32 sm:h-48 bg-slate-900/50 relative overflow-hidden flex items-center justify-center">
+              <img src={product.image} alt={product.name} className="max-h-full max-w-full object-contain" />
               {/* 标签 */}
-              <div className={`absolute top-2 left-2 sm:top-3 sm:left-3 text-slate-900 text-[10px] sm:text-xs font-bold px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md z-10 shadow-lg backdrop-blur-md ${
+              {/* <div className={`absolute top-2 left-2 sm:top-3 sm:left-3 text-slate-900 text-[10px] sm:text-xs font-bold px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md z-10 shadow-lg backdrop-blur-md ${
                 product.color === 'red' ? 'bg-gradient-to-r from-red-500 to-rose-400' :
                 product.color === 'cyan' ? 'bg-gradient-to-r from-cyan-400 to-blue-400' :
                 'bg-gradient-to-r from-purple-500 to-pink-500'
               }`}>
                 {product.tag}
-              </div>
+              </div> */}
               
               <div className="absolute inset-0 bg-gradient-to-b from-transparent to-slate-900/80 z-0"></div>
               

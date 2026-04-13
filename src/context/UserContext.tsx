@@ -49,7 +49,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
       hasFetchedRef.current = true;
       fetchProfile();
     } else {
+      hasFetchedRef.current = false;
       setLoading(false);
+      setProfile(null);
     }
   }, [isAuthenticated, fetchProfile]);
 

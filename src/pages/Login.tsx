@@ -73,7 +73,6 @@ const Login = () => {
       });
       if (response.code === 200) {
         saveToken(response.token);
-        await refreshProfile();
         toast.success('登录成功');
         navigate('/'); 
       } else {

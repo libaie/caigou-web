@@ -15,10 +15,12 @@ import Privacy from './pages/Privacy';
 import OrderPay from './pages/OrderPay';
 import { OrdersPanel } from './pages/Orders';
 import { useAuth } from './hooks/useAuth';
+import { usePendingOrders } from './hooks/usePendingOrders';
 
 const OrdersPage = () => {
   const navigate = useNavigate();
-  return <OrdersPanel navigate={navigate} />;
+  const { orders: pendingOrders } = usePendingOrders();
+  return <OrdersPanel navigate={navigate} pendingOrders={pendingOrders} />;
 };
 
 const RequireAuth = ({ children }: { children: React.ReactElement }) => {

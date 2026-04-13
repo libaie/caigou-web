@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { FiArrowUp, FiArrowDown, FiCheck, FiX, FiLoader, FiExternalLink } from 'react-icons/fi';
+import { FiArrowUp, FiArrowDown, FiCheck, FiX, FiLoader } from 'react-icons/fi';
 
 // ==========================================
 // 类型定义
@@ -335,7 +335,7 @@ export const CompareResults: React.FC<CompareResultsProps> = ({ results, onRemov
 
   return (
     <div className="space-y-6">
-      {results.map((result, index) => (
+      {results.map((result) => (
         <ProductComparePanel
           key={result.keyword}
           result={result}

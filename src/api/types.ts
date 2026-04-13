@@ -76,6 +76,7 @@ export interface PlatformItem {
   pId: number;
   platformName: string;
   platformCode: string;
+  token:string;
   platformLogoUrl: string;
   platformLoginUrl: string;
   platformHomeUrl?: string;
@@ -201,4 +202,11 @@ export interface SubscriptionListRes {
   msg: string;
   rows: SubscriptionOrder[];
   total: number;
+}
+
+// 数据解密请求
+export interface DecryptDataReq {
+  platformCode: String;
+  dataEncryptType: number; // 0:不加密 1:AES加密
+  encryptData: string;
 }

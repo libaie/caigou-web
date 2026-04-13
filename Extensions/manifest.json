@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "医药采购助手",
+  "version": "2.0",
+  "description": "通过 offscreen 静默容器 + fetch 实现无感采集",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "storage",
+    "browsingData",
+    "cookies",
+    "debugger",
+    "alarms",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://localhost:5173/*",
+    "https://cg.sutk.dpdns.org/*",
+    "https://*.helpbuy.com.cn/*",
+    "https://*.ybm100.com/*",
+    "https://*.ysbang.cn/*",
+    "https://*.yaoex.com/*",
+    "https://*.xmyc.com.cn/*",
+    "https://*.1yaocheng.com/*",
+    "https://*.mhyy.com/*"
+  ],
+  "action": {},
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost:5173/*",
+        "https://cg.sutk.dpdns.org/*",
+        "https://*.cg.sutk.dpdns.org/*"
+      ],
+      "js": ["bridge.js"]
+    },
+    {
+      "matches": [
+        "*://*.ysbang.cn/*",
+        "*://*.yaoex.com/*",
+        "*://*.ybm100.com/*",
+        "*://*.xmyc.com.cn/*",
+        "*://*.1yaocheng.com/*",
+        "*://*.mhyy.com/*"
+      ],
+      "js": ["token-monitor.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

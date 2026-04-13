@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'motion/react';
 import { FiClock, FiShoppingBag, FiArrowRight, FiCheckCircle, FiRefreshCw } from 'react-icons/fi';
 import { apiGetSubscriptionList } from '../api';

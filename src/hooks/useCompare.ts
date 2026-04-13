@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type { CompareResultItem, PlatformStatus, ProductCompareResult } from '../components/CompareResults';
-import type { PlatformWithStatus } from '../context/PlatformContext';
-import { apiGetPlatformToken } from '../api';
+import type { PlatformItem, UserPlatform } from '../api/types';
+import { apiGetPlatformToken, apiGetUserPlatforms } from '../api';
 
 // ==========================================
 // 扩展通信工具
@@ -198,7 +198,7 @@ export function useCompare() {
     for (const p of valid) {
       const pid = p.pId.toString();
       platformIds.push(pid);
-      const searchApi = p.apis?.find(a => a.apiType === 'search' && a.isActive === 1);
+      const searchApi = p.apis?.find((a: any) => a.apiType === 'search' && a.isActive === 1);
       configs[pid] = {
         id: pid,
         name: p.platformName,
@@ -260,7 +260,6 @@ export function useCompare() {
 
     setResults(prev => prev.map(result => {
       if (result.keyword !== keyword) return result;
-      const exists = result.platformStatuses.find(ps => ps.platformId === platformId);
       return {
         ...result, loading: true,
         platformStatuses: result.platformStatuses.map(ps =>
@@ -276,7 +275,7 @@ export function useCompare() {
       tokenValid = res.code === 200 && !!res.data?.isValid;
     } catch { tokenValid = false; }
 
-    const searchApi = platformConfig?.apis?.find(a => a.apiType === 'search' && a.isActive === 1);
+    const searchApi = platformConfig?.apis?.find((a: any) => a.apiType === 'search' && a.isActive === 1);
     sendToExtension({
       action: "APPEND_FETCH",
       taskId,
