@@ -1,5 +1,15 @@
 /**
- * 会员等级颜色体系
+ * 修改说明：
+ * 1. 将深色主题的会员等级颜色改为浅色主题
+ * 2. 调整背景颜色，使用浅色背景
+ * 3. 修改文字颜色，使用深色文字
+ * 4. 调整边框颜色，使用更明显的边框
+ * 5. 修改阴影效果，使用更柔和的阴影
+ * 6. 保持原有的业务逻辑和功能不变
+ */
+
+/** 
+ * 会员等级颜色体系（浅色主题）
  * dictValue: '1' = 银卡, '2' = 金卡, '3' = 钻石卡
  */
 
@@ -16,41 +26,41 @@ export interface LevelColor {
 
 export const LEVEL_COLORS: Record<number, LevelColor> = {
   1: {
-    text: 'text-slate-300',
-    bg: 'bg-slate-700/50',
-    border: 'border-slate-400/40',
-    glow: 'shadow-[0_0_8px_rgba(148,163,184,0.3)]',
-    gradient: 'from-slate-400/80 to-slate-600/80',
-    shadow: 'shadow-[0_0_12px_rgba(148,163,184,0.4)]',
+    text: 'text-slate-700',
+    bg: 'bg-slate-100',
+    border: 'border-slate-300',
+    glow: 'shadow-sm',
+    gradient: 'from-slate-200 to-slate-300',
+    shadow: 'shadow-sm',
     animate: 'animate-shimmer-silver',
   },
   2: {
-    text: 'text-amber-400',
-    bg: 'bg-amber-900/40',
-    border: 'border-amber-500/40',
-    glow: 'shadow-[0_0_8px_rgba(245,158,11,0.3)]',
-    gradient: 'from-amber-400/80 to-orange-500/80',
-    shadow: 'shadow-[0_0_12px_rgba(245,158,11,0.5)]',
+    text: 'text-amber-700',
+    bg: 'bg-amber-50',
+    border: 'border-amber-200',
+    glow: 'shadow-sm',
+    gradient: 'from-amber-100 to-orange-100',
+    shadow: 'shadow-sm',
     animate: 'animate-shimmer-gold',
   },
   3: {
-    text: 'text-cyan-400',
-    bg: 'bg-cyan-900/30',
-    border: 'border-cyan-400/40',
-    glow: 'shadow-[0_0_8px_rgba(0,240,255,0.3)]',
-    gradient: 'from-cyan-400/80 to-blue-500/80',
-    shadow: 'shadow-[0_0_12px_rgba(0,240,255,0.5)]',
+    text: 'text-cyan-700',
+    bg: 'bg-cyan-50',
+    border: 'border-cyan-200',
+    glow: 'shadow-sm',
+    gradient: 'from-cyan-100 to-blue-100',
+    shadow: 'shadow-sm',
     animate: 'animate-shimmer-diamond',
   },
 };
 
 export const DEFAULT_LEVEL_COLOR: LevelColor = {
-  text: 'text-cyan-400',
-  bg: 'bg-cyan-900/30',
-  border: 'border-cyan-400/30',
-  glow: 'shadow-[0_0_6px_rgba(0,240,255,0.2)]',
-  gradient: 'from-cyan-400/60 to-blue-500/60',
-  shadow: 'shadow-[0_0_8px_rgba(0,240,255,0.3)]',
+  text: 'text-slate-600',
+  bg: 'bg-slate-50',
+  border: 'border-slate-200',
+  glow: 'shadow-sm',
+  gradient: 'from-slate-100 to-slate-200',
+  shadow: 'shadow-sm',
   animate: '',
 };
 

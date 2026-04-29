@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import type { CompareResultItem, PlatformStatus, ProductCompareResult } from '../components/CompareResults';
 import type { PlatformItem, UserPlatform } from '../api/types';
 import { apiGetPlatformToken, apiGetUserPlatforms } from '../api';
+import { useExtension, useExtensionListener } from './useExtension';
 
 // ==========================================
 // 扩展通信工具
@@ -20,10 +21,6 @@ interface ExtensionMessage {
   totalPlatforms?: number;
   successCount?: number;
 }
-
-const sendToExtension = (message: Record<string, any>) => {
-  window.postMessage({ source: "WEB_DASHBOARD", ...message }, "*");
-};
 
 // ==========================================
 // 生成唯一任务ID
@@ -111,66 +108,67 @@ export function useCompare() {
   const [results, setResults] = useState<ProductCompareResult[]>([]);
   const taskMapRef = useRef<Map<string, string>>(new Map());
   const allPlatformsRef = useRef<PlatformItem[]>([]);
+  
+  // 获取扩展通信函数
+  const { sendToExtension } = useExtension();
 
   // 注册全部平台配置（由调用方从 /yy/platform/listAll 获取）
   const registerPlatforms = useCallback((platforms: PlatformItem[]) => {
     allPlatformsRef.current = platforms;
   }, []);
 
-  // 监听扩展消息
+  // 监听扩展消息 - 单平台结果
+  useExtensionListener('PLATFORM_RESULT', (data: ExtensionMessage) => {
+    if (!data.taskId) return;
+    
+    const { taskId, platform, platformName, success, items, error, isAppend } = data;
+    let targetKeyword: string | null = null;
+    taskMapRef.current.forEach((tid, kw) => { if (tid === taskId) targetKeyword = kw; });
+    if (!targetKeyword) return;
+
+    setResults(prev => prev.map(result => {
+      if (result.keyword !== targetKeyword) return result;
+      const newItems: CompareResultItem[] = (items || []).map((item: any, idx: number) => ({
+        id: `${platform}_${item.name}_${idx}`,
+        platform: platformName || platform || '未知',
+        platformId: platform || '',
+        name: item.name || '未知',
+        price: item.price || 0,
+        stock: item.stock || '未知',
+        spec: item.spec,
+        manufacturer: item.manufacturer,
+        originalData: item,
+      }));
+      const existingItems = isAppend
+        ? result.items.filter(i => i.platformId !== platform)
+        : result.items;
+      return {
+        ...result,
+        items: [...existingItems, ...newItems],
+        platformStatuses: result.platformStatuses.map(ps =>
+          ps.platformId === platform
+            ? { ...ps, status: success ? 'success' : 'error', itemCount: newItems.length, error }
+            : ps
+        ),
+      };
+    }));
+  });
+
+  // 监听扩展消息 - 任务完成
+  useExtensionListener('TASK_COMPLETE', (data: ExtensionMessage) => {
+    if (!data.taskId) return;
+    
+    taskMapRef.current.forEach((tid, kw) => {
+      if (tid === data.taskId) {
+        setResults(prev => prev.map(r => r.keyword === kw ? { ...r, loading: false } : r));
+      }
+    });
+  });
+
+  // 清理任务映射
   useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      const data: ExtensionMessage = event.data;
-      if (data.source !== "EXTENSION_BACKGROUND") return;
-
-      // 处理单平台结果
-      if (data.action === "PLATFORM_RESULT" && data.taskId) {
-        const { taskId, platform, platformName, success, items, error, isAppend } = data;
-        let targetKeyword: string | null = null;
-        taskMapRef.current.forEach((tid, kw) => { if (tid === taskId) targetKeyword = kw; });
-        if (!targetKeyword) return;
-
-        setResults(prev => prev.map(result => {
-          if (result.keyword !== targetKeyword) return result;
-          const newItems: CompareResultItem[] = (items || []).map((item: any, idx: number) => ({
-            id: `${platform}_${item.name}_${idx}`,
-            platform: platformName || platform || '未知',
-            platformId: platform || '',
-            name: item.name || '未知',
-            price: item.price || 0,
-            stock: item.stock || '未知',
-            spec: item.spec,
-            manufacturer: item.manufacturer,
-            originalData: item,
-          }));
-          const existingItems = isAppend
-            ? result.items.filter(i => i.platformId !== platform)
-            : result.items;
-          return {
-            ...result,
-            items: [...existingItems, ...newItems],
-            platformStatuses: result.platformStatuses.map(ps =>
-              ps.platformId === platform
-                ? { ...ps, status: success ? 'success' : 'error', itemCount: newItems.length, error }
-                : ps
-            ),
-          };
-        }));
-      }
-
-      // 任务完成
-      if (data.action === "TASK_COMPLETE" && data.taskId) {
-        taskMapRef.current.forEach((tid, kw) => {
-          if (tid === data.taskId) {
-            setResults(prev => prev.map(r => r.keyword === kw ? { ...r, loading: false } : r));
-          }
-        });
-      }
-    };
-    window.addEventListener("message", handleMessage);
     return () => {
-      window.removeEventListener("message", handleMessage);
-      taskMapRef.current.clear(); // 清理任务映射，防止内存泄漏
+      taskMapRef.current.clear();
     };
   }, []);
 
@@ -204,10 +202,16 @@ export function useCompare() {
         name: p.platformName,
         loginUrl: p.platformLoginUrl,
         homeUrl: p.platformHomeUrl || '',
+        token: p.token || '',
         apiUrl: searchApi?.apiUrl || '',
         apiMethod: searchApi?.apiMethod || 'POST',
         buildBody: searchApi?.buildBody || '',
         normalize: searchApi?.normalize || '',
+        usePageSign: searchApi?.usePageSign || 0,
+        signScript: searchApi?.signScript || '',
+        dataEncrypt: searchApi?.dataEncrypt || 0,
+        entryPath: searchApi?.entryPath || '',
+        encryptDataPath: searchApi?.encryptDataPath || '',
       };
     }
 
@@ -240,15 +244,14 @@ export function useCompare() {
         return [...prev, { keyword, items: [], platformStatuses, loading: true }];
       });
 
-      sendToExtension({
-        action: "BATCH_FETCH",
+      sendToExtension("BATCH_FETCH", {
         taskId,
         platforms: platformIds,
         keyword,
         configs,
       });
     }
-  }, []);
+  }, [sendToExtension]);
 
   /**
    * 追加采集（用户手动新增平台）
@@ -276,8 +279,7 @@ export function useCompare() {
     } catch { tokenValid = false; }
 
     const searchApi = platformConfig?.apis?.find((a: any) => a.apiType === 'search' && a.isActive === 1);
-    sendToExtension({
-      action: "APPEND_FETCH",
+    sendToExtension("APPEND_FETCH", {
       taskId,
       platform: platformId,
       keyword,
@@ -286,14 +288,20 @@ export function useCompare() {
         name: platformConfig.platformName,
         loginUrl: platformConfig.platformLoginUrl,
         homeUrl: platformConfig.platformHomeUrl || '',
+        token: platformConfig.token || '',
         apiUrl: searchApi?.apiUrl || '',
         apiMethod: searchApi?.apiMethod || 'POST',
         buildBody: searchApi?.buildBody || '',
         normalize: searchApi?.normalize || '',
+        usePageSign: searchApi?.usePageSign || 0,
+        signScript: searchApi?.signScript || '',
+        dataEncrypt: searchApi?.dataEncrypt || 0,
+        entryPath: searchApi?.entryPath || '',
+        encryptDataPath: searchApi?.encryptDataPath || '',
       } : undefined,
       tokenExpired: !tokenValid,
     });
-  }, []);
+  }, [sendToExtension]);
 
   const removeResult = useCallback((keyword: string) => {
     setResults(prev => prev.filter(r => r.keyword !== keyword));

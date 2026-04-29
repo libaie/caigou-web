@@ -1,10 +1,20 @@
+/**
+ * 修改说明：
+ * 1. 将body背景色从深色改为浅色 bg-slate-50
+ * 2. 调整滚动条样式，使用浅色
+ * 3. 修改glass-panel和glass-button工具类，改为浅色样式
+ * 4. 调整文字渐变颜色，使用蓝色系
+ * 5. 修改动画效果，使用更柔和的颜色
+ * 6. 保持原有的业务逻辑和功能不变
+ */
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   body {
-    @apply bg-slate-950 text-slate-100 overflow-x-hidden;
+    @apply bg-slate-50 text-slate-700 overflow-x-hidden;
     scroll-behavior: smooth;
   }
   
@@ -13,13 +23,13 @@
     height: 8px;
   }
   ::-webkit-scrollbar-track {
-    @apply bg-slate-900;
+    @apply bg-slate-100;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-slate-700 rounded-full border border-slate-900;
+    @apply bg-slate-300 rounded-full border border-slate-200;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-slate-500;
+    @apply bg-slate-400;
   }
 
   /* 会员等级 shimmer 动画 */
@@ -36,28 +46,28 @@
     100% { background-position: 200% center; }
   }
   @keyframes glow-pulse-silver {
-    0%, 100% { box-shadow: 0 0 6px rgba(148,163,184,0.3); }
-    50% { box-shadow: 0 0 14px rgba(148,163,184,0.6); }
+    0%, 100% { box-shadow: 0 0 6px rgba(148,163,184,0.2); }
+    50% { box-shadow: 0 0 14px rgba(148,163,184,0.4); }
   }
   @keyframes glow-pulse-gold {
-    0%, 100% { box-shadow: 0 0 6px rgba(245,158,11,0.3); }
-    50% { box-shadow: 0 0 14px rgba(245,158,11,0.7); }
+    0%, 100% { box-shadow: 0 0 6px rgba(245,158,11,0.2); }
+    50% { box-shadow: 0 0 14px rgba(245,158,11,0.5); }
   }
   @keyframes glow-pulse-diamond {
-    0%, 100% { box-shadow: 0 0 6px rgba(0,240,255,0.3); }
-    50% { box-shadow: 0 0 16px rgba(0,240,255,0.7); }
+    0%, 100% { box-shadow: 0 0 6px rgba(0,240,255,0.2); }
+    50% { box-shadow: 0 0 16px rgba(0,240,255,0.5); }
   }
 }
 
 @layer utilities {
   .glass-panel {
-    @apply backdrop-blur-xl bg-white/5 border border-white/10 shadow-3d-dark rounded-2xl;
+    @apply bg-white border border-slate-200/80 shadow-sm rounded-xl;
   }
   .glass-button {
-    @apply backdrop-blur-md bg-white/10 border border-white/20 shadow-3d-dark rounded-xl transition-all duration-300 hover:bg-white/20 hover:shadow-3d-glow hover:-translate-y-1 active:scale-95;
+    @apply bg-white border border-slate-200 rounded-lg transition-all duration-200 hover:bg-slate-50 hover:border-slate-300 active:scale-[0.98];
   }
   .text-gradient {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-purple-500;
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-blue-500;
   }
 
   /* Hide scrollbar for element but keep functionality */
@@ -72,17 +82,17 @@
   /* 会员等级 shimmer + glow 特效 */
   .animate-shimmer-silver {
     animation: shimmer-silver 3s linear infinite, glow-pulse-silver 2s ease-in-out infinite;
-    background: linear-gradient(90deg, transparent 0%, rgba(203,213,225,0.4) 50%, transparent 100%);
+    background: linear-gradient(90deg, transparent 0%, rgba(203,213,225,0.3) 50%, transparent 100%);
     background-size: 200% 100%;
   }
   .animate-shimmer-gold {
     animation: shimmer-gold 3s linear infinite, glow-pulse-gold 2s ease-in-out infinite;
-    background: linear-gradient(90deg, transparent 0%, rgba(251,191,36,0.4) 50%, transparent 100%);
+    background: linear-gradient(90deg, transparent 0%, rgba(251,191,36,0.3) 50%, transparent 100%);
     background-size: 200% 100%;
   }
   .animate-shimmer-diamond {
     animation: shimmer-diamond 3s linear infinite, glow-pulse-diamond 2s ease-in-out infinite;
-    background: linear-gradient(90deg, transparent 0%, rgba(34,211,238,0.35) 50%, transparent 100%);
+    background: linear-gradient(90deg, transparent 0%, rgba(34,211,238,0.25) 50%, transparent 100%);
     background-size: 200% 100%;
   }
 }

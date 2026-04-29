@@ -6,7 +6,7 @@
 // ==========================================
 // 1. 全局配置与状态
 // ==========================================
-const SAAS_WEB_URL = "http://localhost:5173/";
+const SAAS_WEB_URL = "http://8.152.160.105:8585/";
 
 // 平台配置缓存
 const PLATFORM_CONFIG = new Map();
@@ -15,165 +15,80 @@ const DOMAIN_PLATFORM_MAP = new Map();
 // CloneUI 前端的 Tab ID 集合
 const FRONTEND_TAB_IDS = new Set();
 
-let globalGhostWindowId = null; // 用于存储唯一的最小化窗口 ID
-
-// 🔥 新增：宿主标签页管理器
-// 记录各平台当前作为“采集肉鸡”的 Tab ID { platformId: tabId }
+// 🔥 宿主标签页管理器
+// 每个平台一个 Tab，key = platformCode
 const HOST_TABS = new Map();
-
-
-// ==========================================
-// 多平台 + 平台内多并发的 Tab 连接池
-// ==========================================
-
-// 配置每个平台允许的最大并发 Tab 数量 (也就是开几个“分身”)
-// 建议：不要设置太大，3~5个最佳，否则瞬间开太多网页用户的电脑会卡死
-const MAX_CONCURRENT_TABS_PER_PLATFORM = 1;
+// 并发锁：防止同一平台同时创建多个 Tab
+const HOST_TAB_LOCKS = new Map();  // platformCode → Promise
 
 /**
- * 平台连接池管理器
- * 格式: {
- * "ysb": { freeTabs: [id1], activeTabs: Set([id2, id3]), taskQueue: [fn1, fn2] }
- * }
+ * 获取或创建平台的宿主 Tab（每个平台只维护一个 Tab）
+ * 带并发锁，防止竞态条件导致同平台多开 Tab
  */
-const TAB_POOLS = new Map();
-
-// 初始化平台的池子
-function getPool(platformId) {
-    if (!TAB_POOLS.has(platformId)) {
-        TAB_POOLS.set(platformId, {
-            freeTabs: [],       // 空闲的工具人 Tab
-            activeTabs: new Set(), // 正在干活的工具人 Tab
-            taskQueue: []       // 排队等待执行的采集任务
-        });
-    }
-    return TAB_POOLS.get(platformId);
-}
-
-async function getOrCreateGhostWindow() {
-    // 1. 如果已经有 ID，尝试获取窗口信息确认它还活着
-    if (globalGhostWindowId !== null) {
-        try {
-            const win = await chrome.windows.get(globalGhostWindowId);
-            return win.id;
-        } catch (e) {
-            // 窗口可能被用户手动关闭了，清除 ID 准备重新创建
-            globalGhostWindowId = null;
+async function getOrCreateHostTab(platformCode, homeUrl) {
+    // 🔒 如果该平台正在创建 Tab，等待它完成
+    if (HOST_TAB_LOCKS.has(platformCode)) {
+        console.log(`[宿主] 平台 ${platformCode} 正在创建中，等待...`);
+        await HOST_TAB_LOCKS.get(platformCode);
+        // 等待完成后，检查是否已创建成功
+        const waitedTabId = HOST_TABS.get(platformCode);
+        if (waitedTabId) {
+            try {
+                const tab = await chrome.tabs.get(waitedTabId);
+                if (tab) return waitedTabId;
+            } catch (e) { /* tab 已关闭，继续创建 */ }
         }
     }
 
-    // 2. 创建一个新的最小化窗口
-    const ghostWin = await chrome.windows.create({
-        url: "about:blank", // 初始页面为空
-        type: "normal",
-        // state: "minimized", // 直接最小化，避免闪烁
-        width: 0, height: 0, // 极小尺寸，尽量减少资源占用
-        focused: false      // 不要抢夺当前焦点
-    });
-
-    globalGhostWindowId = ghostWin.id;
-    console.log("👻 [幽灵窗口] 已创建单例宿主容器，ID:", globalGhostWindowId);
-    return ghostWin.id;
-}
-
-/**
- * 核心 1：向连接池申请一个宿主 Tab
- */
-async function acquireTab(platformId, homeUrl) {
-    const pool = getPool(platformId);
-
-    // 1. 如果有空闲的 Tab，直接拿来用
-    while (pool.freeTabs.length > 0) {
-        const tabId = pool.freeTabs.pop();
+    // 检查是否已有有效的宿主 Tab
+    let tabId = HOST_TABS.get(platformCode);
+    if (tabId) {
         try {
-            // 确保这个 Tab 没被用户手动关掉
             const tab = await chrome.tabs.get(tabId);
-            if (tab && tab.url.includes(new URL(homeUrl).hostname)) {
-                pool.activeTabs.add(tabId);
+            if (tab) {
+                const host = new URL(homeUrl).hostname;
+                if (tab.url && tab.url.includes(host)) {
+                    return tabId;
+                }
+                // Tab 在但 URL 不对，重新导航
+                console.log(`[宿主] 平台 ${platformCode} Tab ${tabId} URL不对，重新导航到 ${homeUrl}`);
+                await chrome.tabs.update(tabId, { url: homeUrl });
+                await new Promise(r => setTimeout(r, 2500));
                 return tabId;
             }
         } catch (e) {
-            // Tab 已失效，丢弃，继续找下一个空闲的
+            HOST_TABS.delete(platformCode);
         }
     }
 
-    // 2. 如果没有空闲的，且当前干活的 Tab 数量还没达到上限，那就新开一个分身！
-    if (pool.activeTabs.size < MAX_CONCURRENT_TABS_PER_PLATFORM) {
-        console.log(`[Tab连接池] 平台 ${platformId} 并发扩容，新开第 ${pool.activeTabs.size + 1} 个宿主...`);
-        // const ghostWinId = await getOrCreateGhostWindow();
-        const newTab = await chrome.tabs.create({ 
-            url: homeUrl, active: false,pinned: true 
-        });
-        pool.activeTabs.add(newTab.id);
-        
-        // 给新开的网页留出加载时间
+    // 🔒 加锁，开始创建
+    let resolveLock;
+    const lockPromise = new Promise(resolve => { resolveLock = resolve; });
+    HOST_TAB_LOCKS.set(platformCode, lockPromise);
+
+    try {
+        // 先查浏览器里有没有已打开的同域名 Tab
+        const targetHost = new URL(homeUrl).hostname;
+        const existingTabs = await chrome.tabs.query({ url: `*://${targetHost}/*` });
+        if (existingTabs.length > 0) {
+            // 优先选一个没被其他平台占用的 Tab
+            const usedTabIds = new Set(HOST_TABS.values());
+            const reuseTab = existingTabs.find(t => !usedTabIds.has(t.id)) || existingTabs[0];
+            HOST_TABS.set(platformCode, reuseTab.id);
+            console.log(`[宿主] ✅ 平台 ${platformCode} 复用已有Tab ${reuseTab.id} (${reuseTab.url})`);
+            return reuseTab.id;
+        }
+
+        // 真的没有，创建一个
+        console.log(`[宿主] 平台 ${platformCode} 首次创建宿主Tab...`);
+        const newTab = await chrome.tabs.create({ url: homeUrl, active: false, pinned: true });
+        HOST_TABS.set(platformCode, newTab.id);
         await new Promise(r => setTimeout(r, 2500));
         return newTab.id;
-    }
-
-    // 3. 实在没有空闲的，并发也达到上限了，只能排队等别人用完还回来
-    console.log(`[Tab连接池] 平台 ${platformId} 满载，任务进入队列等待...`);
-    return new Promise(resolve => {
-        pool.taskQueue.push(resolve);
-    });
-}
-
-
-// ==========================================
-// 🛡️ 新增：宿主 Tab 深度保活机制 (防回收 + 防节流)
-// ==========================================
-async function injectKeepAliveToHostTab(tabId, platformId) {
-    try {
-        // 1. 物理防线：明确告诉 Chrome 不要把这个 Tab 当作闲置内存清理掉
-        await chrome.tabs.update(tabId, { autoDiscardable: false });
-        
-        // 2. 魔法防线：注入 DOM 刷新脚本，欺骗浏览器此页面正在高频活动
-        // 这样可以防止后台 JS 引擎被 Chrome 降速（Throttling）
-        await chrome.scripting.executeScript({
-            target: { tabId: tabId },
-            world: "MAIN",
-            func: () => {
-                if (window.__extKeepAliveGuard) return; // 防止重复注入
-                
-                const ghostNode = document.createElement('span');
-                ghostNode.id = '__ext_ghost_alive__';
-                ghostNode.style.display = 'none'; // 绝对隐形
-                document.body.appendChild(ghostNode);
-
-                // 每秒刷新一次 DOM，强制保持活跃
-                const timerId = setInterval(() => {
-                    ghostNode.textContent = performance.now().toString();
-                }, 1000);
-
-                window.__extKeepAliveGuard = { active: true, timer: timerId };
-                console.log("👻 [采购助手] 幽灵保活节点已启动");
-            }
-        });
-        console.log(`[保活] ✅ 平台 ${platformId} (Tab: ${tabId}) 深度保活已开启`);
-    } catch (err) {
-        console.warn(`[保活] ⚠️ 平台 ${platformId} 保活注入失败 (可能页面尚未加载完成):`, err);
-    }
-}
-
-/**
- * 核心 2：采集完毕，把 Tab 还给连接池
- */
-function releaseTab(platformId, tabId) {
-    const pool = getPool(platformId);
-    if (!pool) return;
-
-    // 当前 Tab 干完活了，从活跃列表移除
-    pool.activeTabs.delete(tabId);
-
-    // 看看后面还有没有排队的任务？
-    if (pool.taskQueue.length > 0) {
-        // 有排队的！直接把这个 Tab 分配给排队的第一个任务，不需要重新打开网页
-        const nextTaskResolve = pool.taskQueue.shift();
-        pool.activeTabs.add(tabId);
-        nextTaskResolve(tabId);
-    } else {
-        // 没人排队，把 Tab 扔回空闲池，等下一次搜索复用
-        pool.freeTabs.push(tabId);
+    } finally {
+        // 🔓 解锁
+        HOST_TAB_LOCKS.delete(platformCode);
+        resolveLock();
     }
 }
 
@@ -200,9 +115,12 @@ chrome.action.onClicked.addListener(() => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
     FRONTEND_TAB_IDS.delete(tabId);
-    // 清理可能被关闭的宿主 Tab
+    // 清理宿主 Tab
     for (let [platformId, hostTabId] of HOST_TABS.entries()) {
-        if (hostTabId === tabId) HOST_TABS.delete(platformId);
+        if (hostTabId === tabId) {
+            HOST_TABS.delete(platformId);
+            console.log(`[宿主] 平台 ${platformId} 的Tab ${tabId} 已关闭，下次采集会重建`);
+        }
     }
 });
 
@@ -355,32 +273,9 @@ async function handleClearToken(message, sendResponse) {
     sendResponse({ success: true });
 }
 
-// ==========================================
-// 🔥 5. 全新核心模块：宿主管理与 CDP 引擎
-// ==========================================
-
-// 确保为平台分配一个真实网页作为“肉鸡”
-async function ensureHostTab(platformId, homeUrl) {
-    let tabId = HOST_TABS.get(platformId);
-
-    if (tabId) {
-        try {
-            const tab = await chrome.tabs.get(tabId);
-            if (tab && tab.url.includes(new URL(homeUrl).hostname)) return tabId;
-        } catch (e) {
-            HOST_TABS.delete(platformId);
-        }
-    }
-
-    console.log(`[CDP] 正在为平台 ${platformId} 静默创建宿主标签页...`);
-    const newTab = await chrome.tabs.create({ url: homeUrl, active: false, pinned: true });
-    HOST_TABS.set(platformId, newTab.id);
-    await injectKeepAliveToHostTab(newTab.id, platformId);
-    
-    // 给网页留2.5秒加载时间，确保全局变量和网络准备就绪
-    await new Promise(resolve => setTimeout(resolve, 2500));
-    return newTab.id;
-}
+// =========================================
+// 🎯 CDP 核心执行引擎
+// =========================================
 
 // 挂载调试器并执行页面内脚本
 async function executeViaDebugger(tabId, expression) {
@@ -456,26 +351,26 @@ async function callCdpFetch(tabId, expression) {
 
 // 任务分发器
 async function handleScrapeStart(message, sendResponse) {
-    const { taskId, platforms, taskData, apiType = "search" } = message; 
+    const { taskId, platforms, taskData, apiCode = "search" } = message; 
 
     const results = [];
     const promises = platforms.map(async (platformConfig) => {
         // console.log(platformConfig)
         const platformCode = platformConfig.platformCode || platformConfig.pId; 
         try {
-            console.log(`⏳ [${platformCode}] 开始执行 [${apiType}] 任务...`);
+            console.log(`⏳ [${platformCode}] 开始执行 [${apiCode}] 任务...`);
             // 1. 查找匹配的 API 配置
-            const apiConfig = platformConfig.apis.find(api => api.apiType === apiType);
-            if (!apiConfig) throw new Error(`缺少 [${apiType}] 接口配置`);
+            const apiConfig = platformConfig.apis.find(api => api.apiCode === apiCode);
+            if (!apiConfig) throw new Error(`缺少 [${apiCode}] 接口配置`);
             // 调用底层执行引擎
             const rawData = await performScrape(platformConfig, taskData, apiConfig);
             
             const result = { 
                 platformCode: platformCode, 
                 platformName: platformConfig.platformName || platformCode,
-                apiType: apiType,
+                apiCode: apiCode,
                 platformId: platformConfig.pId,
-                dataEncrypt: apiConfig.dataEncrypt || 0,
+                dataEncrypt: apiConfig?.dataEncrypt || 0,
                 success: true, 
                 data: rawData // 批量结果数组
             };
@@ -487,10 +382,10 @@ async function handleScrapeStart(message, sendResponse) {
             const result = { 
                 platformCode: platformCode, 
                 platformName: platformConfig.platformName || platformCode,
-                apiType: apiType,
+                apiCode: apiCode,
                 platformId: platformConfig.pId,
                 success: false, 
-                dataEncrypt: apiConfig.dataEncrypt || 0,
+                dataEncrypt: apiConfig?.dataEncrypt || 0,
                 error: err.message || String(err)
             };
             results.push(result);
@@ -509,50 +404,86 @@ async function handleScrapeStart(message, sendResponse) {
 async function performScrape(platformConfig, taskData, apiConfig) {
     const platformCode = platformConfig.platformCode || String(platformConfig.pId);
 
-    // 2. 获取/创建宿主 Tab (复用您原本的 HOST_TABS 逻辑)
-    const homeUrl = platformConfig.platformHomeUrl || `https://${platformConfig.tokenDomain}`;
-
-    const tabId = await acquireTab(platformCode, homeUrl); 
-    let token = platformConfig.token;
-    let debuggerAttached = false;
+    // 用 API 地址的域名作为宿主 Tab 的 URL，避免跨域问题
+    // 如: API 在 api.ysbang.cn，Tab 也开在 api.ysbang.cn
+    let homeUrl;
+    let apiUrlHost;
     try {
-        // 3. 挂载调试器
+        apiUrlHost = new URL(apiConfig.apiUrl).hostname;
+        homeUrl = `https://${apiUrlHost}/`;
+    } catch (e) {
+        apiUrlHost = platformConfig.tokenDomain;
+        homeUrl = platformConfig.platformHomeUrl || `https://${apiUrlHost}`;
+    }
+
+    // key = platformCode + API域名，同平台不同域名用不同 Tab
+    const hostKey = `${platformCode}:${apiUrlHost}`;
+    let debuggerAttached = false;
+
+    // 获取或创建宿主 Tab（同平台同域名共用一个 Tab，带并发锁）
+    const tabId = await getOrCreateHostTab(hostKey, homeUrl);
+
+    try {
+        let token = platformConfig.token || '';
+        console.log(`[执行] 平台=${platformCode} hostKey=${hostKey} tabId=${tabId} token=${token ? '有' : '无'} useSign=${apiConfig.usePageSign || 0}`);
+
+        // 挂载调试器
         await chrome.debugger.attach({ tabId }, "1.3");
         debuggerAttached = true;
 
-        // 4. 动态批量执行
-        return await executeDynamicApiBatch(tabId, apiConfig, taskData, token);
+        // 动态批量执行（根据配置选择采集引擎）
+        if (apiConfig.usePageSign === 1) {
+            console.log(`[智能采集] 平台 ${platformCode} 使用签名模式`);
+            return await executeDynamicApiBatchWithSign(tabId, apiConfig, taskData, token);
+        } else {
+            return await executeDynamicApiBatch(tabId, apiConfig, taskData, token);
+        }
     } finally {
         if (debuggerAttached) {
             await chrome.debugger.detach({ tabId }).catch(() => {});
         }
-        // 假设您有 releaseTab 方法
-        releaseTab(platformCode, tabId);
+        // Tab 不关闭，留在 HOST_TABS 等下次复用
     }
 }
 
-// 💥 CDP 网页沙箱批量执行引擎
+// 💥 CDP 网页沙箱批量执行引擎（支持分页）
 async function executeDynamicApiBatch(tabId, apiConfig, taskData, token) {
+    // 分页配置
+    const pageField = apiConfig.pageField || 'page';
+    const pageSizeField = apiConfig.pageSizeField || 'pageSize';
+    const defaultPageSize = apiConfig.defaultPageSize || 20;
+    const maxPages = apiConfig.maxPages || 5;
+    const concurrency = apiConfig.concurrency || 3; // 关键词并发度
+    
     const expression = `(async () => {
         try {
             const currentToken = ${JSON.stringify(token)};
             const rawTaskData = ${JSON.stringify(taskData)};
             
-            // 🚀 改进 1：如果 rawTaskData 为空，我们依然需要执行一次（为了处理只有 token 的情况）
-            // 如果 rawTaskData 是 null/undefined/空数组，任务列表设为 [null]
             let tasks = Array.isArray(rawTaskData) ? rawTaskData : (rawTaskData ? [rawTaskData] : [null]);
             if (tasks.length === 0) tasks = [null]; 
 
             const buildBodyStr = ${JSON.stringify(apiConfig.buildBody || "")};
             let buildBodyFn = null;
             if (buildBodyStr) {
-                const cleanStr = buildBodyStr.trim().replace(/(^"|"$)/g, '');
-                buildBodyFn = eval("(" + cleanStr + ")"); 
+                const cleanStr = buildBodyStr.trim().replace(/(^"|\\"$)/g, '');
+                try {
+                    buildBodyFn = eval("(" + cleanStr + ")");
+                } catch (e) {
+                    buildBodyFn = function(kw, page, size) {
+                        try { return eval("(" + cleanStr + ")")(kw, page, size); }
+                        catch(e2) { return eval(cleanStr); }
+                    };
+                }
             }
 
-            const results = [];
             const apiUrl = "${apiConfig.apiUrl}";
             const method = "${apiConfig.apiMethod || 'POST'}";
+            const pageField = "${pageField}";
+            const pageSizeField = "${pageSizeField}";
+            const defaultPageSize = ${defaultPageSize};
+            const maxPages = ${maxPages};
+            const CONCURRENCY = ${concurrency};
 
             async function funFetch(requestBody) {
                 const fetchOptions = {
@@ -564,28 +495,64 @@ async function executeDynamicApiBatch(tabId, apiConfig, taskData, token) {
                     credentials: "include"
                 };
                 if (method.toUpperCase() === "POST" && requestBody) {
-                    fetchOptions.body = requestBody;
+                    fetchOptions.body = typeof requestBody === 'string' ? requestBody : JSON.stringify(requestBody);
                 }
+                console.log('[采集] 📡 请求:', method, apiUrl);
                 const res = await fetch(apiUrl, fetchOptions);
-                if (!res.ok) throw new Error("HTTP 请求异常: " + res.status);
+                console.log('[采集] 📥 响应:', res.status, res.statusText);
+                if (!res.ok) {
+                    const errBody = await res.text().catch(() => '');
+                    console.error('[采集] ❌ 响应错误体:', errBody.substring(0, 200));
+                    throw new Error("HTTP 请求异常: " + res.status + ' ' + res.statusText);
+                }
                 return await ${apiConfig.responseType === 'json' ? 'res.json()' : 'res.text()'};
             }
 
-            // 🚀 改进 2：统一循环，即使 param 为 null，也会进入 buildBodyFn 构造 Body
-            for (const param of tasks) {
-                let requestBody = null;
-                if (buildBodyFn) {
-                    // 💡 关键：确保这里的 key 名与前端配置函数中的变量名一致 (建议用 token)
-                    requestBody = buildBodyFn({ param: param, token: currentToken });
+            // 单个关键词的分页采集
+            async function scrapeOneParam(param) {
+                const paramResults = [];
+                for (let page = 1; page <= maxPages; page++) {
+                    let requestBody = null;
+                    if (buildBodyFn) {
+                        try {
+                            requestBody = buildBodyFn({ param: param, token: currentToken, page: page });
+                        } catch (e) {
+                            requestBody = buildBodyFn(param, page, defaultPageSize);
+                        }
+                        if (requestBody && typeof requestBody === 'object') {
+                            if (!requestBody[pageField]) requestBody[pageField] = page;
+                            if (!requestBody[pageSizeField]) requestBody[pageSizeField] = defaultPageSize;
+                        }
+                    }
+                    
+                    const responseData = await funFetch(requestBody);
+                    paramResults.push({ param: param, page: page, response: responseData });
+                    
+                    if (responseData && responseData.data) {
+                        const items = responseData.data.wholesales || responseData.data.list || responseData.data.items || responseData.data.products || [];
+                        if (items.length < defaultPageSize) break;
+                    }
+                    if (page < maxPages) await new Promise(r => setTimeout(r, 300));
                 }
-                
-                const responseData = await funFetch(requestBody);
-                results.push({ param: param, response: responseData });
-
-                if (tasks.length > 1) {
-                    await new Promise(r => setTimeout(r, 300)); 
-                }
+                return paramResults;
             }
+
+            // 🔥 并发控制：最多 CONCURRENCY 个关键词同时采集
+            async function promiseAllWithLimit(items, fn, limit) {
+                const results = [];
+                let index = 0;
+                async function worker() {
+                    while (index < items.length) {
+                        const i = index++;
+                        const r = await fn(items[i]);
+                        results.push(...r);
+                    }
+                }
+                await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+                return results;
+            }
+
+            const results = await promiseAllWithLimit(tasks, scrapeOneParam, CONCURRENCY);
             return { success: true, data: results };
         } catch (err) {
             return { success: false, error: err.toString() };
@@ -600,8 +567,196 @@ async function executeDynamicApiBatch(tabId, apiConfig, taskData, token) {
     });
 
     const result = response?.result?.value;
-    if (!result) throw new Error("网页沙箱执行失败 (可能是页面尚未加载完成)");
-    if (!result.success) throw new Error("网页内执行报错: " + result.error);
+    if (!result) {
+        console.error('[CDP] 网页沙箱无返回值, response:', JSON.stringify(response).substring(0, 500));
+        throw new Error("网页沙箱执行失败 (可能是页面尚未加载完成)");
+    }
+    if (!result.success) {
+        console.error('[CDP] 网页沙箱执行报错:', result.error);
+        throw new Error("网页内执行报错: " + result.error);
+    }
+
+    return result.data; 
+}
+
+// ==========================================
+// 🔐 支持页面签名的采集引擎（适配 ybm 等平台）- 支持分页+并发
+// ==========================================
+async function executeDynamicApiBatchWithSign(tabId, apiConfig, taskData, token) {
+    const signScript = apiConfig.signScript || "";
+    
+    // 分页配置
+    const pageField = apiConfig.pageField || 'page';
+    const pageSizeField = apiConfig.pageSizeField || 'pageSize';
+    const defaultPageSize = apiConfig.defaultPageSize || 20;
+    const maxPages = apiConfig.maxPages || 5;
+    const concurrency = apiConfig.concurrency || 3;
+    
+    const expression = `(async () => {
+        try {
+            // 🔐 第一步：注入签名脚本
+            const signScriptContent = ${JSON.stringify(signScript)};
+            console.log('[签名采集] 签名脚本长度:', signScriptContent ? signScriptContent.length : 0);
+            if (signScriptContent) {
+                try {
+                    eval(signScriptContent);
+                    console.log('[签名采集] 签名脚本注入成功, YbmSigner:', typeof globalThis.YbmSigner, 'sign:', typeof globalThis.sign);
+                } catch (injectErr) {
+                    console.error('[签名采集] ❌ 签名脚本注入失败:', injectErr.message, injectErr.stack);
+                }
+            } else {
+                console.warn('[签名采集] ⚠️ 签名脚本为空，将不带签名发送请求');
+            }
+            
+            const currentToken = ${JSON.stringify(token)};
+            const rawTaskData = ${JSON.stringify(taskData)};
+            
+            let tasks = Array.isArray(rawTaskData) ? rawTaskData : (rawTaskData ? [rawTaskData] : [null]);
+            if (tasks.length === 0) tasks = [null]; 
+
+            const buildBodyStr = ${JSON.stringify(apiConfig.buildBody || "")};
+            let buildBodyFn = null;
+            if (buildBodyStr) {
+                const cleanStr = buildBodyStr.trim().replace(/(^"|\\\\\"$)/g, '');
+                try {
+                    buildBodyFn = eval("(" + cleanStr + ")");
+                } catch (e) {
+                    buildBodyFn = function(kw, page, size) {
+                        try { return eval("(" + cleanStr + ")")(kw, page, size); }
+                        catch(e2) { return eval(cleanStr); }
+                    };
+                }
+            }
+
+            const apiUrl = "${apiConfig.apiUrl}";
+            const method = "${apiConfig.apiMethod || 'POST'}";
+            const pageField = "${pageField}";
+            const pageSizeField = "${pageSizeField}";
+            const defaultPageSize = ${defaultPageSize};
+            const maxPages = ${maxPages};
+            const CONCURRENCY = ${concurrency};
+
+            const hasSignFunction = typeof sign === 'function';
+            console.log('[签名采集] sign 函数可用:', hasSignFunction);
+
+            async function funFetch(requestBody, signUrl) {
+                const headers = {
+                    "Content-Type": "${apiConfig.contentType || 'application/json'}",
+                    "Accept": "application/json"
+                };
+                
+                if (hasSignFunction && signUrl) {
+                    try {
+                        // 签名 = API URL + 请求体 JSON 拼接后算哈希
+                        const signInput = signUrl + (requestBody || '');
+                        const signature = sign(signInput);
+                        headers['X-Sign'] = signature;
+                        console.log('[签名采集] ✅ 签名已附加, signInput:', signInput.substring(0, 80) + '...', '签名:', signature?.substring(0, 20) + '...');
+                    } catch (signErr) {
+                        console.error('[签名采集] ❌ 签名生成失败:', signErr.message);
+                    }
+                } else {
+                    console.log('[签名采集] ⚠️ 无签名发送, hasSign:', hasSignFunction, 'signUrl:', signUrl);
+                }
+                
+                const fetchOptions = {
+                    method: method,
+                    headers: headers,
+                    credentials: "include"
+                };
+                
+                if (method.toUpperCase() === "POST" && requestBody) {
+                    fetchOptions.body = requestBody;
+                }
+                
+                const targetUrl = signUrl || apiUrl;
+                console.log('[签名采集] 📡 请求:', method, targetUrl);
+                const res = await fetch(targetUrl, fetchOptions);
+                console.log('[签名采集] 📥 响应:', res.status, res.statusText);
+                if (!res.ok) {
+                    const errBody = await res.text().catch(() => '');
+                    console.error('[签名采集] ❌ 响应错误体:', errBody.substring(0, 200));
+                    throw new Error("HTTP 请求异常: " + res.status + ' ' + res.statusText);
+                }
+                return await ${apiConfig.responseType === 'json' ? 'res.json()' : 'res.text()'};
+            }
+
+            // 单个关键词的分页采集（签名模式）
+            async function scrapeOneParam(param) {
+                const paramResults = [];
+                for (let page = 1; page <= maxPages; page++) {
+                    let requestBody = null;
+                    let signUrl = apiUrl;
+                    
+                    if (buildBodyFn) {
+                        let buildResult;
+                        try {
+                            buildResult = buildBodyFn({ param: param, token: currentToken, page: page });
+                        } catch (e) {
+                            buildResult = buildBodyFn(param, page, defaultPageSize);
+                        }
+                        
+                        if (buildResult && typeof buildResult === 'object' && buildResult.url) {
+                            requestBody = buildResult.body;
+                            signUrl = buildResult.url;
+                        } else {
+                            requestBody = buildResult;
+                        }
+                        if (requestBody && typeof requestBody === 'object' && !requestBody.url) {
+                            if (!requestBody[pageField]) requestBody[pageField] = page;
+                            if (!requestBody[pageSizeField]) requestBody[pageSizeField] = defaultPageSize;
+                        }
+                    }
+                    
+                    const responseData = await funFetch(requestBody, signUrl);
+                    paramResults.push({ param: param, page: page, response: responseData });
+                    
+                    if (responseData && responseData.data) {
+                        const items = responseData.data.wholesales || responseData.data.list || responseData.data.items || responseData.data.products || [];
+                        if (items.length < defaultPageSize) break;
+                    }
+                    if (page < maxPages) await new Promise(r => setTimeout(r, 300));
+                }
+                return paramResults;
+            }
+
+            // 🔥 并发控制
+            async function promiseAllWithLimit(items, fn, limit) {
+                const results = [];
+                let index = 0;
+                async function worker() {
+                    while (index < items.length) {
+                        const i = index++;
+                        const r = await fn(items[i]);
+                        results.push(...r);
+                    }
+                }
+                await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+                return results;
+            }
+
+            const results = await promiseAllWithLimit(tasks, scrapeOneParam, CONCURRENCY);
+            return { success: true, data: results };
+        } catch (err) {
+            return { success: false, error: err.toString() };
+        }
+    })()`;
+
+    const response = await chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", {
+        expression: expression,
+        awaitPromise: true, 
+        returnByValue: true 
+    });
+
+    const result = response?.result?.value;
+    if (!result) {
+        console.error('[CDP签名] 网页沙箱无返回值, response:', JSON.stringify(response).substring(0, 500));
+        throw new Error("网页沙箱执行失败 (可能是页面尚未加载完成)");
+    }
+    if (!result.success) {
+        console.error('[CDP签名] 网页沙箱执行报错:', result.error);
+        throw new Error("网页内执行报错: " + result.error);
+    }
 
     return result.data; 
 }
@@ -627,7 +782,7 @@ async function handleAppendFetch(message, sendResponse) {
         const cfg = config || PLATFORM_CONFIG.get(platform);
         const result = { 
                 platform: platform.platformCode, 
-                apiType: apiType,
+                apiCode: apiCode,
                 platformId: platform.pId,
                 success: true, 
                 data: rawData,
@@ -639,7 +794,7 @@ async function handleAppendFetch(message, sendResponse) {
         const cfg = config || PLATFORM_CONFIG.get(platform);
         const result = { 
                 platform: platform.platformCode, 
-                apiType: apiType,
+                apiCode: apiCode,
                 platformId: platform.pId,
                 success: false, 
                 error: err.message,

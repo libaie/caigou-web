@@ -1,3 +1,13 @@
+/**
+ * 修改说明：
+ * 1. 将深色玻璃面板改为浅色卡片样式 bg-white
+ * 2. 调整图标颜色，使用更柔和的颜色
+ * 3. 修改背景样式，使用浅色背景和边框
+ * 4. 调整文字颜色为深色 text-slate-700
+ * 5. 修改阴影效果，使用更柔和的阴影
+ * 6. 保持原有的业务逻辑和状态管理不变
+ */
+
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { FiCheckCircle, FiXCircle, FiAlertCircle, FiInfo } from 'react-icons/fi';
@@ -51,17 +61,17 @@ export const toast = {
 // 配置项
 // ==========================================
 const ICON_MAP = {
-  success: <FiCheckCircle size={18} className="text-emerald-400" />,
-  error:   <FiXCircle size={18} className="text-red-400" />,
-  warning: <FiAlertCircle size={18} className="text-amber-400" />,
-  info:    <FiInfo size={18} className="text-cyan-400" />,
+  success: <FiCheckCircle size={18} className="text-emerald-500" />,
+  error:   <FiXCircle size={18} className="text-red-500" />,
+  warning: <FiAlertCircle size={18} className="text-amber-500" />,
+  info:    <FiInfo size={18} className="text-blue-500" />,
 };
 
 const BG_MAP = {
-  success: 'border-emerald-500/30 bg-emerald-500/10 backdrop-blur-xl shadow-[0_0_20px_rgba(16,185,129,0.15)]',
-  error:   'border-red-500/30 bg-red-500/10 backdrop-blur-xl shadow-[0_0_20px_rgba(239,68,68,0.15)]',
-  warning: 'border-amber-500/30 bg-amber-500/10 backdrop-blur-xl shadow-[0_0_20px_rgba(245,158,11,0.15)]',
-  info:    'border-cyan-500/30 bg-cyan-500/10 backdrop-blur-xl shadow-[0_0_20px_rgba(6,182,212,0.15)]',
+  success: 'border-emerald-200 bg-emerald-50 shadow-sm',
+  error:   'border-red-200 bg-red-50 shadow-sm',
+  warning: 'border-amber-200 bg-amber-50 shadow-sm',
+  info:    'border-blue-200 bg-blue-50 shadow-sm',
 };
 
 // ==========================================
@@ -91,7 +101,7 @@ export const ToastContainer: React.FC = () => {
             onClick={() => removeToast(t.id)}
           >
             {ICON_MAP[t.type]}
-            <span className="text-sm text-slate-200 font-medium leading-relaxed">{t.message}</span>
+            <span className="text-sm text-slate-700 font-medium leading-relaxed">{t.message}</span>
           </motion.div>
         ))}
       </AnimatePresence>

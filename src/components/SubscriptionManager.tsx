@@ -1,3 +1,12 @@
+/**
+ * 修改说明：
+ * 1. 将深色标签样式改为浅色样式
+ * 2. 调整文字颜色，确保在浅色背景上清晰可读
+ * 3. 修改加载状态的颜色
+ * 4. 调整标签的悬停效果
+ * 5. 保持原有的业务逻辑和状态管理不变
+ */
+
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 // 引入刚刚优化后的 SubscriptionList
@@ -77,10 +86,10 @@ export const SubscriptionManager: React.FC = () => {
 
   const getTabStyle = (dictValue: string) => {
     switch (dictValue) {
-      case '1': return 'from-amber-400 to-orange-500 shadow-[0_0_15px_rgba(245,158,11,0.4)]'; 
-      case '2': return 'from-slate-300 to-slate-500 shadow-[0_0_15px_rgba(148,163,184,0.4)]'; 
-      case '3': return 'from-cyan-400 to-blue-500 shadow-[0_0_15px_rgba(0,240,255,0.4)]';  
-      default: return 'from-gray-400 to-gray-600 shadow-md';
+      case '1': return 'from-amber-400 to-orange-500 text-white'; 
+      case '2': return 'from-slate-400 to-slate-600 text-white'; 
+      case '3': return 'from-cyan-400 to-blue-500 text-white';  
+      default: return 'from-gray-400 to-gray-600 text-white';
     }
   };
 
@@ -99,12 +108,11 @@ export const SubscriptionManager: React.FC = () => {
               onClick={() => setActiveTab(tab.dictValue)} 
               className={`flex-shrink-0 px-6 sm:px-8 py-2 sm:py-2.5 rounded-full text-xs sm:text-base font-bold transition-all duration-300 relative overflow-hidden mr-3 sm:mr-0 ${
                 isActive 
-                  ? `bg-gradient-to-r ${themeStyle} text-slate-900` 
-                  : 'bg-slate-800/80 text-slate-400 hover:text-slate-200 border border-white/10 hover:bg-slate-700'
+                  ? `bg-gradient-to-r ${themeStyle} shadow-md` 
+                  : 'bg-white text-gray-600 hover:text-gray-800 border border-gray-200 hover:bg-gray-50 hover:border-gray-300'
               }`}
             >
               <span className="relative z-10">{tab.dictLabel}</span>
-              {isActive && <div className="absolute inset-0 bg-white/20 z-0 mix-blend-overlay"></div>}
             </button>
           );
         })}
@@ -112,8 +120,8 @@ export const SubscriptionManager: React.FC = () => {
 
       {loading ? (
         <div className="py-20 flex justify-center items-center">
-          <FiRefreshCw className="animate-spin text-cyan-400 mr-3" size={24} />
-          <span className="text-slate-400">正在获取最新订阅方案...</span>
+          <FiRefreshCw className="animate-spin text-blue-500 mr-3" size={24} />
+          <span className="text-gray-500">正在获取最新订阅方案...</span>
         </div>
       ) : (
         <motion.div 

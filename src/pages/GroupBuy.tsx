@@ -1,3 +1,15 @@
+/**
+ * 修改说明：
+ * 1. 将深色玻璃面板改为浅色卡片样式 bg-white
+ * 2. 调整按钮样式，使用柔和的颜色和边框
+ * 3. 修改表格样式，使用浅色背景和边框
+ * 4. 调整文字颜色为深色 text-slate-700
+ * 5. 修改下拉菜单为浅色背景
+ * 6. 移除动态光效，改为简洁的设计
+ * 7. 增加适当的留白和间距
+ * 8. 保持原有的业务逻辑和状态管理不变
+ */
+
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useSearchParams } from 'react-router-dom';
@@ -10,6 +22,7 @@ import type { UploadedFile, CompareItem } from '../components/ExcelImportModal';
 import { useCompare } from '../hooks/useCompare';
 import { usePlatform } from '../context/PlatformContext';
 import { toast } from '../components/Toast';
+import { useExtensionListener } from '../hooks/useExtension';
 
 const TABLE_HEADERS = ['品名', '规格', '厂家', '条形码', '购买数', '最近采购价', '操作'];
 
@@ -61,21 +74,27 @@ const GroupBuy = () => {
     registerPlatforms(apiPlatforms);
   }, [apiPlatforms, registerPlatforms]);
 
-  // 监听扩展消息
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      const data = event.data;
-      if (data.source !== 'EXTENSION_BACKGROUND') return;
-      if (data.action === 'PLATFORM_READY' && data.platform) {
-        setPlatforms(prev => prev.map(p => p.id === data.platform ? { ...p, loginState: 'online', enabled: true, status: '已绑定' } : p));
-      }
-      if (data.action === 'PLATFORM_DISCONNECTED' && data.platform) {
-        setPlatforms(prev => prev.map(p => p.id === data.platform ? { ...p, loginState: 'offline', enabled: false } : p));
-      }
-    };
-    window.addEventListener('message', handleMessage);
-    return () => window.removeEventListener('message', handleMessage);
-  }, []);
+  // 监听扩展消息 - 平台登录成功
+  useExtensionListener('PLATFORM_READY', (data) => {
+    if (data.platform) {
+      setPlatforms(prev => prev.map(p => 
+        p.id === data.platform 
+          ? { ...p, loginState: 'online', enabled: true, status: '已绑定' } 
+          : p
+      ));
+    }
+  });
+
+  // 监听扩展消息 - 平台断开连接
+  useExtensionListener('PLATFORM_DISCONNECTED', (data) => {
+    if (data.platform) {
+      setPlatforms(prev => prev.map(p => 
+        p.id === data.platform 
+          ? { ...p, loginState: 'offline', enabled: false } 
+          : p
+      ));
+    }
+  });
 
   // 读取 URL 的 q 参数，自动触发搜索
   useEffect(() => {
@@ -164,41 +183,41 @@ const GroupBuy = () => {
       {/* 标题栏 */}
       <div className="mb-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-100 flex items-center gap-3">
-            <div className="w-1 h-5 sm:w-1.5 sm:h-6 bg-cyan-400 rounded-full shadow-[0_0_10px_rgba(0,240,255,0.8)]"></div>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-700 flex items-center gap-3">
+            <div className="w-1 h-5 sm:w-1.5 sm:h-6 bg-blue-500 rounded-full"></div>
             批量比价
             <motion.div 
               animate={{ opacity: [0.5, 1, 0.5] }}
               transition={{ duration: 2, repeat: Infinity }}
-              className="flex items-center text-emerald-400 text-[10px] sm:text-xs font-medium bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/30"
+              className="flex items-center text-emerald-600 text-[10px] sm:text-xs font-medium bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200"
             >
               <FiZap className="mr-1" /> 系统已实时监控价格
             </motion.div>
           </h2>
-          <p className="text-slate-400 text-xs sm:text-sm mt-1 ml-3 sm:ml-4">添加商品快速比价，享受更低批发采购价</p>
+          <p className="text-slate-500 text-xs sm:text-sm mt-1 ml-3 sm:ml-4">添加商品快速比价，享受更低批发采购价</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap justify-end">
           <button
             onClick={() => setImportOpen(true)}
-            className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-cyan-400 bg-cyan-500/10 px-3 py-1.5 sm:py-2 rounded-lg border border-cyan-500/20 hover:bg-cyan-500/20 hover:border-cyan-500/40 transition-all"
+            className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-blue-600 bg-blue-50 px-3 py-1.5 sm:py-2 rounded-lg border border-blue-200 hover:bg-blue-100 hover:border-blue-300 transition-all"
           >
             <FiUpload size={14} /> 上传表格
           </button>
           <button
             onClick={() => setAddProductOpen(true)}
-            className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-emerald-400 bg-emerald-500/10 px-3 py-1.5 sm:py-2 rounded-lg border border-emerald-500/20 hover:bg-emerald-500/20 hover:border-emerald-500/40 transition-all"
+            className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-emerald-600 bg-emerald-50 px-3 py-1.5 sm:py-2 rounded-lg border border-emerald-200 hover:bg-emerald-100 hover:border-emerald-300 transition-all"
           >
             <FiPlus size={14} /> 添加商品
           </button>
           <button
             onClick={handleClearAll}
-            className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-red-400 bg-red-500/10 px-3 py-1.5 sm:py-2 rounded-lg border border-red-500/20 hover:bg-red-500/20 hover:border-red-500/40 transition-all"
+            className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-red-600 bg-red-50 px-3 py-1.5 sm:py-2 rounded-lg border border-red-200 hover:bg-red-100 hover:border-red-300 transition-all"
           >
             <FiTrash2 size={14} /> 清空列表
           </button>
           <button
             onClick={handleStartCompare}
-            className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-amber-400 bg-amber-500/10 px-3 py-1.5 sm:py-2 rounded-lg border border-amber-500/20 hover:bg-amber-500/20 hover:border-amber-500/40 transition-all"
+            className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-amber-600 bg-amber-50 px-3 py-1.5 sm:py-2 rounded-lg border border-amber-200 hover:bg-amber-100 hover:border-amber-300 transition-all"
           >
             <FiBarChart2 size={14} /> 开始比价
           </button>
@@ -209,25 +228,23 @@ const GroupBuy = () => {
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="glass-panel p-5 sm:p-6 relative overflow-hidden mb-6"
+        className="bg-white rounded-xl p-5 sm:p-6 relative overflow-hidden mb-6 border border-slate-200/80 shadow-sm"
       >
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-cyan-500/5 rounded-full blur-[80px] pointer-events-none" />
-
         <div className="relative z-10">
           {/* 标题 */}
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-md bg-cyan-500/10 flex items-center justify-center">
-                <FiBarChart2 className="text-cyan-400" size={14} />
+              <div className="w-6 h-6 rounded-md bg-blue-50 flex items-center justify-center">
+                <FiBarChart2 className="text-blue-600" size={14} />
               </div>
-              <h3 className="text-sm font-semibold text-slate-200">待比价商品列表</h3>
-              <span className="flex items-center gap-1.5 text-[11px] text-slate-500 ml-2 px-2 py-0.5 rounded-md bg-white/5 border border-white/10">
+              <h3 className="text-sm font-semibold text-slate-700">待比价商品列表</h3>
+              <span className="flex items-center gap-1.5 text-[11px] text-slate-500 ml-2 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200">
                 <span>共</span>
-                <span className="text-cyan-400 font-semibold font-mono">{compareList.length}</span>
+                <span className="text-blue-600 font-semibold font-mono">{compareList.length}</span>
                 <span>条数据</span>
-                <span className="text-slate-600 mx-0.5">·</span>
+                <span className="text-slate-400 mx-0.5">·</span>
                 <span>最多</span>
-                <span className="text-slate-300 font-mono">50</span>
+                <span className="text-slate-600 font-mono">50</span>
                 <span>条</span>
               </span>
             </div>
@@ -235,14 +252,14 @@ const GroupBuy = () => {
             <div className="relative">
               <button
                 onClick={() => setShowPlatformSelector(!showPlatformSelector)}
-                className="flex items-center gap-1.5 text-xs text-slate-400 bg-white/5 px-3 py-1.5 rounded-lg border border-white/10 hover:bg-white/10 transition-all"
+                className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 transition-all"
               >
                 <FiSettings size={12} />
                 采集平台 ({platforms.filter(p => p.enabled && p.loginState === 'online').length})
               </button>
 
               {showPlatformSelector && (
-                <div className="absolute right-0 top-full mt-2 w-48 bg-slate-800 border border-white/10 rounded-xl shadow-xl z-50 p-2">
+                <div className="absolute right-0 top-full mt-2 w-48 bg-white border border-slate-200 rounded-xl shadow-lg z-50 p-2">
                   <p className="text-[10px] text-slate-500 px-2 py-1">已连接的平台：</p>
                   {platforms.filter(p => p.status === '已绑定').map(platform => {
                     const isEnabled = platform.enabled && platform.loginState === 'online';
@@ -256,13 +273,13 @@ const GroupBuy = () => {
                         }}
                         className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-all ${
                           isEnabled 
-                            ? 'text-slate-200 hover:bg-white/10' 
-                            : 'text-slate-500 cursor-not-allowed'
+                            ? 'text-slate-700 hover:bg-slate-50' 
+                            : 'text-slate-400 cursor-not-allowed'
                         }`}
                       >
-                        <span className={`w-2 h-2 rounded-full ${isEnabled ? 'bg-emerald-400' : 'bg-slate-600'}`} />
+                        <span className={`w-2 h-2 rounded-full ${isEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                         {platform.platformName}
-                        {isEnabled && <span className="ml-auto text-[10px] text-emerald-400">已连接</span>}
+                        {isEnabled && <span className="ml-auto text-[10px] text-emerald-600">已连接</span>}
                       </button>
                     );
                   })}
@@ -275,7 +292,7 @@ const GroupBuy = () => {
           </div>
 
           {/* 表头 */}
-          <div className="grid grid-cols-[2fr_1.2fr_1.5fr_1.5fr_0.8fr_1fr_60px] gap-1 px-4 py-2.5 bg-white/5 text-[11px] text-slate-500 font-medium rounded-t-xl border border-white/10 border-b-0">
+          <div className="grid grid-cols-[2fr_1.2fr_1.5fr_1.5fr_0.8fr_1fr_60px] gap-1 px-4 py-2.5 bg-slate-50 text-[11px] text-slate-500 font-medium rounded-t-xl border border-slate-200 border-b-0">
             {TABLE_HEADERS.map(h => (
               <span key={h} className={h === '购买数' || h === '操作' ? 'text-center' : h === '最近采购价' ? 'text-right' : ''}>
                 {h}
@@ -285,12 +302,12 @@ const GroupBuy = () => {
           
           {/* 表体 */}
           {compareList.length === 0 ? (
-            <div className="py-20 text-center rounded-b-xl border border-white/10 border-t-0">
+            <div className="py-20 text-center rounded-b-xl border border-slate-200 border-t-0">
               <p className="text-sm text-slate-500 mb-1">暂无待比价商品</p>
-              <p className="text-xs text-slate-600">点击「添加商品」或「上传表格」开始比价</p>
+              <p className="text-xs text-slate-400">点击「添加商品」或「上传表格」开始比价</p>
             </div>
           ) : (
-            <div className="rounded-b-xl border border-white/10 border-t-0 overflow-hidden">
+            <div className="rounded-b-xl border border-slate-200 border-t-0 overflow-hidden">
               <div className="max-h-[300px] overflow-y-auto">
                 <AnimatePresence>
                   {compareList.map((item, i) => (
@@ -300,18 +317,18 @@ const GroupBuy = () => {
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
                       transition={{ duration: 0.2 }}
-                      className={`grid grid-cols-[2fr_1.2fr_1.5fr_1.5fr_0.8fr_1fr_60px] gap-1 px-4 py-3 items-center border-t border-white/5 hover:bg-white/[0.02] transition-colors ${i % 2 === 0 ? '' : 'bg-white/[0.01]'}`}
+                      className={`grid grid-cols-[2fr_1.2fr_1.5fr_1.5fr_0.8fr_1fr_60px] gap-1 px-4 py-3 items-center border-t border-slate-100 hover:bg-slate-50 transition-colors ${i % 2 === 0 ? '' : 'bg-slate-50/50'}`}
                     >
-                      <span className="text-xs text-slate-200 font-medium truncate">{item.name}</span>
-                      <span className="text-xs text-slate-400 truncate">{item.spec}</span>
-                      <span className="text-xs text-slate-400 truncate">{item.manufacturer}</span>
-                      <span className="text-[11px] text-slate-500 font-mono truncate">{item.barcode || '—'}</span>
-                      <span className="text-xs text-slate-400 text-center">{item.purchaseCount ?? '—'}</span>
-                      <span className="text-xs text-emerald-400 text-right font-mono">¥{item.price.toFixed(2)}</span>
+                      <span className="text-xs text-slate-700 font-medium truncate">{item.name}</span>
+                      <span className="text-xs text-slate-500 truncate">{item.spec}</span>
+                      <span className="text-xs text-slate-500 truncate">{item.manufacturer}</span>
+                      <span className="text-[11px] text-slate-400 font-mono truncate">{item.barcode || '—'}</span>
+                      <span className="text-xs text-slate-500 text-center">{item.purchaseCount ?? '—'}</span>
+                      <span className="text-xs text-emerald-600 text-right font-mono">¥{item.price.toFixed(2)}</span>
                       <div className="flex justify-center">
                         <button
                           onClick={() => removeFromCompare(item.id)}
-                          className="p-1.5 rounded-lg text-slate-600 hover:text-red-400 hover:bg-red-500/10 transition-all"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all"
                           title="移除"
                         >
                           <FiX size={14} />
@@ -329,8 +346,8 @@ const GroupBuy = () => {
       {/* 比价结果展示 */}
       {results.length > 0 && (
         <div className="mt-6">
-          <h3 className="text-lg font-bold text-slate-100 mb-4 flex items-center gap-2">
-            <FiBarChart2 className="text-cyan-400" />
+          <h3 className="text-lg font-bold text-slate-700 mb-4 flex items-center gap-2">
+            <FiBarChart2 className="text-blue-600" />
             比价结果
           </h3>
           <Suspense fallback={<div className="text-slate-500 text-sm">加载中...</div>}>
@@ -352,8 +369,6 @@ const GroupBuy = () => {
           open={addProductOpen}
           onClose={() => { setAddProductOpen(false); setSearchQuery(''); }}
           onAdd={handleAddProduct}
-          onRemove={removeFromCompare}
-          addedIds={compareList.map(i => i.id)}
           initialQuery={searchQuery}
         />
       </Suspense>

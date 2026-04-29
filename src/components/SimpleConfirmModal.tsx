@@ -1,3 +1,12 @@
+/**
+ * 修改说明：
+ * 1. 将深色主题改为浅色主题
+ * 2. 优化字体颜色，确保清晰可读
+ * 3. 调整卡片样式，使用白色背景
+ * 4. 修改按钮样式，使用蓝色主色调
+ * 5. 保持原有的业务逻辑不变
+ */
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { FiX } from 'react-icons/fi';
@@ -31,15 +40,13 @@ const SimpleConfirmModal: React.FC<SimpleConfirmModalProps> = ({
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
 
-  // 计算弹窗位置（水平额外左移 400px 测试）
+  // 计算弹窗位置
   const updatePosition = useCallback(() => {
     if (!buttonRect || !modalRef.current) return;
     
     const modalWidth = modalRef.current.offsetWidth;
-    console.log('计算位置 - 按钮位置:', buttonRect, '弹窗宽度:', modalRef);
-    // const top = buttonRect.top/2 + buttonRect.height + 8; // 按钮下方 8px
-    const top = modalRef.current.getBoundingClientRect().top + window.scrollY - 90; // 固定在当前视口位置
-    const left = buttonRect.left + buttonRect.width / 2 - modalWidth / 2 - 300; // 额外左移 400px
+    const top = modalRef.current.getBoundingClientRect().top + window.scrollY - 90;
+    const left = buttonRect.left + buttonRect.width / 2 - modalWidth / 2 - 300;
     setPosition({ top , left });
   }, [buttonRect]);
 
@@ -50,10 +57,7 @@ const SimpleConfirmModal: React.FC<SimpleConfirmModalProps> = ({
       return;
     }
     
-    // 立即尝试
     updatePosition();
-    
-    // 延迟再试一次，确保拿到正确的 offsetWidth
     const timer = setTimeout(updatePosition, 50);
     return () => clearTimeout(timer);
   }, [buttonRect, updatePosition]);
@@ -75,9 +79,15 @@ const SimpleConfirmModal: React.FC<SimpleConfirmModalProps> = ({
   }, [open, buttonRect, updatePosition]);
 
   const variantStyles = {
-    danger: 'bg-gradient-to-r from-red-500 to-red-600 hover:from-red-400 hover:to-red-500 shadow-[0_0_10px_rgba(239,68,68,0.3)]',
-    warning: 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.3)]',
-    primary: 'bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-500 shadow-[0_0_10px_rgba(52,211,153,0.3)]'
+    danger: 'bg-red-500 hover:bg-red-600 text-white',
+    warning: 'bg-amber-500 hover:bg-amber-600 text-white',
+    primary: 'bg-blue-600 hover:bg-blue-700 text-white'
+  };
+
+  const variantColors = {
+    danger: 'bg-red-500',
+    warning: 'bg-amber-500',
+    primary: 'bg-blue-500'
   };
 
   if (!open) return null;
@@ -94,7 +104,7 @@ const SimpleConfirmModal: React.FC<SimpleConfirmModalProps> = ({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[200]"
+        className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[200]"
         onClick={onCancel}
       />
       {/* 弹窗 - 固定定位 */}
@@ -114,35 +124,33 @@ const SimpleConfirmModal: React.FC<SimpleConfirmModalProps> = ({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 12 }}
           transition={{ type: 'spring', damping: 25, stiffness: 400 }}
-          className="glass-panel border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.6)]"
+          className="bg-white rounded-xl border border-slate-200 shadow-xl"
           onClick={e => e.stopPropagation()}
         >
-          <div className="px-5 py-4 border-b border-white/10 flex justify-between items-center bg-slate-900/50">
-            <h3 className="text-base font-bold text-slate-100 flex items-center">
-              {variant === 'danger' && <div className="w-1.5 h-4 bg-red-500 rounded-full mr-2 shadow-[0_0_8px_rgba(239,68,68,0.8)]"></div>}
-              {variant === 'warning' && <div className="w-1.5 h-4 bg-amber-500 rounded-full mr-2 shadow-[0_0_8px_rgba(245,158,11,0.8)]"></div>}
-              {variant === 'primary' && <div className="w-1.5 h-4 bg-cyan-500 rounded-full mr-2 shadow-[0_0_8px_rgba(0,240,255,0.8)]"></div>}
+          <div className="px-5 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-xl">
+            <h3 className="text-base font-bold text-slate-800 flex items-center">
+              <div className={`w-1.5 h-4 ${variantColors[variant]} rounded-full mr-2`}></div>
               {title}
             </h3>
-            <button onClick={onCancel} className="text-slate-400 hover:text-slate-200 transition-colors">
+            <button onClick={onCancel} className="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded hover:bg-slate-100">
               <FiX size={18} />
             </button>
           </div>
           
           <div className="p-5">
-            <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">{message}</p>
+            <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">{message}</p>
           </div>
           
-          <div className="px-5 py-3 border-t border-white/10 flex justify-end gap-3 bg-slate-900/50">
+          <div className="px-5 py-3 border-t border-slate-200 flex justify-end gap-3 bg-slate-50 rounded-b-xl">
             <button
               onClick={onCancel}
-              className="px-4 py-2 rounded-lg text-sm text-slate-400 bg-white/5 border border-white/10 hover:bg-white/10 hover:text-slate-200 transition-all"
+              className="px-4 py-2 rounded-lg text-sm text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-300 transition-all"
             >
               {cancelText}
             </button>
             <button
               onClick={() => { onConfirm(); onCancel(); }}
-              className={`px-5 py-2 rounded-lg text-sm font-bold text-white transition-all ${variantStyles[variant]}`}
+              className={`px-5 py-2 rounded-lg text-sm font-medium transition-all ${variantStyles[variant]}`}
             >
               {confirmText}
             </button>

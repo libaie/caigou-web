@@ -1,248 +1,861 @@
-import { useState } from 'react';
-import { motion } from 'motion/react';
+/**
+ * 首页 - 商品搜索与展示
+ * 
+ * v2.5 更新：
+ * 1. 商品卡进一步美化
+ * 2. 精致阴影、边框、标签
+ * 3. 更好的视觉层次
+ */
+
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { FiSearch, FiZap, FiShoppingBag, FiActivity } from 'react-icons/fi';
+import { 
+  FiSearch, FiShoppingBag, FiRefreshCw, 
+  FiHeart, FiX, FiTruck, FiShield,
+  FiChevronUp, FiPercent, FiClock, FiTrash2
+} from 'react-icons/fi';
 import { usePlatform } from '../context/PlatformContext';
 import { useExtension, useExtensionListener } from '../hooks/useExtension';
 import { apiDecryptData } from '../api';
+import { toast } from '../components/Toast';
 
-// 定义展示所需的商品接口
+type SortType = 'price_asc' | 'price_desc' | 'stock_desc' | 'sales_desc';
+
 export interface StandardProduct {
   id: string | number;
-  platformCode: string;     // 平台标识
-  platformName: string;     // 平台名称 
-  name: string;         // 药名
-  image: string;        // 图片链接
-  price: string | number; // 价格
-  spec: string;         // 规格
-  manufacturer: string; // 厂家
-  provider: string;     // 供应商/店铺名
-  stock: string | number; // 库存
-  validDate: string;    // 有效期
+  productId?: string;
+  skuId?: string;
+  sourcePlatform: string;
+  sourceApi?: string;       // 数据来源: hot/search/flash_kill
+  platformName?: string;
+  barcode?: string;
+  productName?: string;
+  commonName?: string;
+  brandName?: string;
+  manufacturer?: string;
+  approvalNumber?: string;
+  categoryId?: string;
+  categoryName?: string;
+  specification?: string;
+  unit?: string;
+  packingRatio?: string;
+  minOrderQty?: number;
+  maxOrderQty?: number;
+  productStatus?: string;
+  stockQuantity?: number;
+  salesVolume?: number;
+  mainImages?: string;
+  productionDate?: string;
+  expirationDate?: string;
+  shelfLife?: string;
+  isPrescriptionDrug?: number;
+  medicareType?: string;
+  traceabilityCodeStatus?: number;
+  priceRetail?: number;
+  priceCurrent?: number;
+  priceAssemble?: number;
+  isTaxIncluded?: number;
+  freightAmount?: number;
+  freeShippingThreshold?: number;
+  shopName?: string;
+  // 标签与活动
+  tags?: string[];
+  marketingTags?: string[];
+  activityDetails?: any[];
+  purchaseLimits?: {
+    minOrderQty?: number;
+    maxOrderQty?: number;
+    limitType?: string;
+    limitDesc?: string;
+  };
+  collectedAt?: string;
+  syncedAt?: string;
 }
 
+const PAGE_SIZE = 30;
+const SEARCH_HISTORY_KEY = 'search_history';
+const MAX_HISTORY = 10;
+
+// 解析 JSON 数组字段
+const parseJsonArray = (val: any): string[] => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    try { return JSON.parse(val); } catch { return []; }
+  }
+  return [];
+};
+
+// 解析 JSON 对象字段
+const parseJsonObject = (val: any): any => {
+  if (!val) return {};
+  if (typeof val === 'object') return val;
+  if (typeof val === 'string') {
+    try { return JSON.parse(val); } catch { return {}; }
+  }
+  return {};
+};
+
+// 将原始数据转换为 StandardProduct
+const transformToStandardProduct = (
+  p: any,
+  platformCode: string,
+  platformName: string
+): StandardProduct => {
+  return {
+    id: p.skuId || p.productId || p.id || Math.random().toString(),
+    productId: p.productId,
+    skuId: p.skuId,
+    sourcePlatform: platformCode,
+    sourceApi: p.sourceApi || p.source_api,
+    platformName: platformName,
+    barcode: p.barcode,
+    productName: p.productName,
+    commonName: p.commonName || p.genericName || p.drugName || '未知药品',
+    brandName: p.brandName || p.brand,
+    manufacturer: p.manufacturer || p.factory || '未知厂家',
+    approvalNumber: p.approvalNumber,
+    categoryName: p.categoryName,
+    specification: p.specification || p.spec || '暂无规格',
+    unit: p.unit,
+    packingRatio: p.packingRatio,
+    minOrderQty: p.minOrderQty || p.min_order_qty || 1,
+    maxOrderQty: p.maxOrderQty || p.max_order_qty,
+    productStatus: p.productStatus || (p.stockQuantity > 0 ? '有货' : '缺货'),
+    stockQuantity: p.stockQuantity ?? p.stock ?? 0,
+    salesVolume: p.salesVolume || p.sales,
+    mainImages: p.mainImages || p.main_images || p.image || p.productImage || p.drugImage || p.img || p.imageUrl || '',
+    expirationDate: p.expirationDate || p.validUntil || p.validDate,
+    productionDate: p.productionDate,
+    shelfLife: p.shelfLife,
+    isPrescriptionDrug: p.isPrescriptionDrug,
+    medicareType: p.medicareType,
+    traceabilityCodeStatus: p.traceabilityCodeStatus,
+    priceRetail: p.priceRetail || p.retail_price,
+    priceCurrent: p.priceCurrent || p.currentPrice || p.price || 0,
+    priceAssemble: p.priceAssemble || p.price_assemble,
+    isTaxIncluded: p.isTaxIncluded,
+    freightAmount: p.freightAmount,
+    freeShippingThreshold: p.freeShippingThreshold,
+    shopName: p.shopName || p.supplier || p.provider_name || '未知供应商',
+    // 标签与活动字段
+    tags: parseJsonArray(p.tags),
+    marketingTags: parseJsonArray(p.marketingTags || p.marketing_tags),
+    activityDetails: parseJsonArray(p.activityDetails || p.activity_details),
+    purchaseLimits: parseJsonObject(p.purchaseLimits || p.purchase_limits),
+    collectedAt: p.collectedAt,
+    syncedAt: p.syncedAt
+  } as StandardProduct;
+};
+
+// 从响应数据中提取产品列表并转换
+const extractAndTransformProducts = (
+  data: any,
+  platformCode: string,
+  platformName: string
+): StandardProduct[] => {
+  const realJson = typeof data === 'string' ? JSON.parse(data) : data;
+  const products = realJson.products || realJson.data?.products || realJson.data?.wholesales || realJson.data?.list || realJson.list || realJson.rows || [];
+  return products.map((p: any) => transformToStandardProduct(p, platformCode, platformName));
+};
 
 const Home = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
   const { platforms } = usePlatform();
-  const { sendToExtension} = useExtension();
+  const { sendToExtension } = useExtension();
   const [productList, setProductList] = useState<StandardProduct[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [sortBy, setSortBy] = useState<SortType>('price_asc');
+  const [favorites, setFavorites] = useState<Set<string>>(new Set());
+  const [displayCount, setDisplayCount] = useState(PAGE_SIZE);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [showBackTop, setShowBackTop] = useState(false);
+  const [searchHistory, setSearchHistory] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(SEARCH_HISTORY_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch { return []; }
+  });
+  const [showHistory, setShowHistory] = useState(false);
+  const historyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  const sortedProductList = useMemo(() => {
+    const sorted = [...productList];
+    switch (sortBy) {
+      case 'price_asc': return sorted.sort((a, b) => (a.priceCurrent || 0) - (b.priceCurrent || 0));
+      case 'price_desc': return sorted.sort((a, b) => (b.priceCurrent || 0) - (a.priceCurrent || 0));
+      case 'stock_desc': return sorted.sort((a, b) => (b.stockQuantity || 0) - (a.stockQuantity || 0));
+      case 'sales_desc': return sorted.sort((a, b) => (b.salesVolume || 0) - (a.salesVolume || 0));
+      default: return sorted;
+    }
+  }, [productList, sortBy]);
+
+  const displayedList = useMemo(() => {
+    return sortedProductList.slice(0, displayCount);
+  }, [sortedProductList, displayCount]);
+
+  const hasMore = displayCount < sortedProductList.length;
+
+  const loadMore = useCallback(() => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setTimeout(() => {
+      setDisplayCount(prev => Math.min(prev + PAGE_SIZE, sortedProductList.length));
+      setLoadingMore(false);
+    }, 300);
+  }, [loadingMore, hasMore, sortedProductList.length]);
+
+  useEffect(() => {
+    if (observerRef.current) observerRef.current.disconnect();
+    observerRef.current = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasMore && !loadingMore) loadMore();
+      },
+      { threshold: 0.1, rootMargin: '100px' }
+    );
+    if (loadMoreRef.current) observerRef.current.observe(loadMoreRef.current);
+    return () => { if (observerRef.current) observerRef.current.disconnect(); };
+  }, [hasMore, loadingMore, loadMore]);
+
+  useEffect(() => {
+    const handleScroll = () => setShowBackTop(window.scrollY > 600);
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  // 页面加载时获取推荐商品（带缓存，通过插件采集）
+  useEffect(() => {
+    const CACHE_KEY = 'home_recommend_products';
+    
+    // 检查缓存（站内跳转使用缓存，页面刷新才重新采集）
+    const cachedData = sessionStorage.getItem(CACHE_KEY);
+    const isPageRefresh = !sessionStorage.getItem('home_session_active');
+    
+    if (cachedData && !isPageRefresh) {
+      try {
+        const products = JSON.parse(cachedData) as StandardProduct[];
+        setProductList(products);
+        console.log('[Home] 使用缓存推荐商品:', products.length, '件');
+        return;
+      } catch (err) {
+        console.error('[Home] 缓存解析失败:', err);
+      }
+    }
+    
+    // 页面刷新或无缓存，发送采集信号给插件
+    const activePlatforms = platforms.filter(p => p.bindStatus === 1 && p.loginStatus === 1);
+    if (activePlatforms.length > 0) {
+      console.log('[Home] 触发推荐商品采集...');
+      // setSearching(true);
+      setLoading(true);
+      
+      const taskId = `hot_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      sendToExtension("BATCH_FETCH", { 
+        apiCode: "hot", 
+        taskId, 
+        platforms: activePlatforms, 
+        taskData: null 
+      });
+      sessionStorage.setItem('home_session_active', 'true');
+    }
+  }, [platforms]);
 
   useExtensionListener("PLATFORM_RESULT", async (resultMsg) => {
-    if (resultMsg.success && resultMsg.data && resultMsg.data.length > 0) {
-      const platformCode = resultMsg.platformCode;
-      const platformName = resultMsg.platformName || "";
-      const dataEncryptType = resultMsg.dataEncrypt || 0;
+    const platformCode = resultMsg.platformCode;
+    const platformName = resultMsg.platformName || platformCode;
+    const apiCode = resultMsg.apiCode || "search";
 
-      const decryptPromises = resultMsg.data.map(async (item: any) => {
-          // 提取加密的核心字符串 (根据药师帮的结构，它在 response.data.o 里)
-          const encryptData = item.response?.data?.o;
-          if (!encryptData) return null;
-
-          const res = await apiDecryptData({platformCode,dataEncryptType,encryptData});
-          if (res.code === 200 && res.data) {
-             let realJson = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
-             const wholesales = realJson.data?.wholesales || realJson.wholesales || [];
-             return wholesales.map((w: any) => {
-                const joinCar = w.joinCarMap || {};
-                return {
-                  id: w.wholesaleid || w.drug_id || Math.random().toString(),
-                  platformCode: platformCode,
-                  platformName: platformName,
-                  name: w.drugName || w.drugname || w.cn_name || '未知药品',
-                  image: w.drugimageurl || '',
-                  price: w.price || joinCar.stepPrice?.[0] || '暂无报价',
-                  spec: w.specification || '暂无规格',
-                  manufacturer: w.manufacturer || '未知厂家',
-                  provider: w.provider_name || w.abbreviation || '未知供应商',
-                  stock: joinCar.stockAvailable ?? w.left_amount ?? '充足',
-                  validDate: w.valid_date || joinCar.validDate || '见包装'
-                } as StandardProduct;
-             })
-          }
-
-        });
-      
-        // 并发等待所有解密请求完成
-      const results = await Promise.all(decryptPromises);
-      const newProducts = results.flat().filter(Boolean) as StandardProduct[];
-
-      // 将新抓取并解密的数据追加到列表中，并关闭加载状态
-      setProductList(prev => [...prev, ...newProducts]);
-      setLoading(false);
+    // 平台采集失败，直接提示
+    if (!resultMsg.success) {
+      const errorMsg = resultMsg.error || '未知错误';
+      console.error(`[Home] ❌ ${platformName} 采集失败:`, errorMsg);
+      toast.error(`${platformName} 采集失败: ${errorMsg}`, 5000);
+      return;
     }
+
+    // 平台返回空数据
+    if (!resultMsg.data || resultMsg.data.length === 0) {
+      console.warn(`[Home] ⚠️ ${platformName} 返回空数据`);
+      toast.warning(`${platformName} 未找到相关商品`, 3000);
+      return;
+    }
+
+    const dataEncryptType = resultMsg.dataEncrypt || 0;
+
+    const decryptPromises = resultMsg.data.map(async (item: any) => {
+      const responseData = item.response;
+      if (!responseData) return null;
+      
+      try {
+        const res = await apiDecryptData({
+          platformCode,
+          apiCode,
+          responseData: JSON.stringify(responseData),
+          dataEncryptType, 
+          dataSource: 0
+        });
+        
+        if (res.code === 200 && res.data) {
+          return extractAndTransformProducts(res.data, platformCode, platformName);
+        }
+      } catch (err) { console.error('解密失败:', err); }
+      return null;
+    });
+    
+    const results = await Promise.all(decryptPromises);
+    const newProducts = results.flat().filter(Boolean) as StandardProduct[];
+    setProductList(prev => {
+      const taggedProducts = apiCode === 'hot' 
+        ? newProducts.map(p => ({
+            ...p,
+            marketingTags: [...(p.marketingTags || []), '畅销']
+          }))
+        : newProducts;
+      
+      const updated = [...prev, ...taggedProducts];
+      
+      if (apiCode === 'hot') {
+        const CACHE_KEY = 'home_recommend_products';
+        sessionStorage.setItem(CACHE_KEY, JSON.stringify(updated));
+        console.log('[Home] 推荐商品已缓存:', updated.length, '件');
+      }
+      
+      return updated;
+    });
+    setLoading(false);
+    setSearching(false);
   });
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = searchQuery.trim();
     if (!q) return;
-    // 获取已授权并登录成功的平台
-    const activePlatforms = platforms
-      .filter(p => p.bindStatus === 1 && p.loginStatus === 1)
-      .map(p => p);
-
+    
+    const activePlatforms = platforms.filter(p => p.bindStatus === 1 && p.loginStatus === 1);
     if (activePlatforms.length === 0) {
       alert('请先绑定并登录至少一个采购平台');
       navigate('/profile?tab=account');
       return;
     }
 
-    // 生成唯一任务ID
-    const taskId = `search_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    const taskData = q.split(/\s+|,|，/) // 支持多关键词搜索，空格或逗号分隔 
-    // 通过window.postMessage通知扩展进行数据采集
-    sendToExtension("BATCH_FETCH", { apiType: "search", taskId, platforms: activePlatforms, taskData });
+    addToHistory(q);
+    setSearching(true);
+    setLoading(true);
+    setProductList([]);
+    setDisplayCount(PAGE_SIZE);
 
+    const taskId = `search_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const taskData = q.split(/\s+|,|，/);
+    sendToExtension("BATCH_FETCH", { apiCode: "search", taskId, platforms: activePlatforms, taskData });
   };
 
+  const parseMainImage = (mainImages?: string): string => {
+    if (!mainImages) return '';
+    try {
+      const parsed = JSON.parse(mainImages);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed[0] : mainImages;
+    } catch { return mainImages; }
+  };
 
+  const toggleFavorite = (id: string) => {
+    setFavorites(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
 
-// TODO: 接入真实 API 获取今日采购清单数量
-  const stats = [
-    { icon: FiShoppingBag, label: '今日采购清单', value: '--', color: 'from-cyan-500 to-blue-500', glow: 'shadow-[0_0_30px_rgba(0,240,255,0.15)]' },
-    { icon: FiActivity, label: '系统实时报价', value: '--', color: 'from-purple-500 to-pink-500', glow: 'shadow-[0_0_30px_rgba(168,85,247,0.15)]' },
-    { icon: FiZap, label: '已为您节省', value: '--', color: 'from-emerald-400 to-teal-500', glow: 'shadow-[0_0_30px_rgba(52,211,153,0.15)]' }
-  ];
+  const getDiscount = (current?: number, retail?: number): number | null => {
+    if (!current || !retail || retail <= current) return null;
+    return Math.round((1 - current / retail) * 100);
+  };
 
-  // TODO: 接入真实搜索结果 API，当前为静态示例数据
-  const products = [
-    { id: 1, name: '999 感冒灵颗粒 10g*9袋/盒', price: '¥12.00', tag: '热销', color: 'red' },
-    { id: 2, name: '白云山 小柴胡颗粒 10g*10袋/盒', price: '¥13.49', tag: '热销', color: 'red' },
-    { id: 3, name: '太极 藿香正气口服液 10ml*10支/盒', price: '¥15.00', tag: '热销', color: 'red' },
-    { id: 4, name: '布洛芬缓释胶囊 0.3g*24粒/盒', price: '¥18.50', tag: '热销', color: 'red' },
-    { id: 5, name: '江中 健胃消食片 0.8g*32片/盒', price: '¥10.80', tag: '折扣', color: 'cyan' },
-    { id: 6, name: '连花清瘟胶囊 0.35g*36粒/盒', price: '¥14.50', tag: '推荐', color: 'purple' },
-  ];
+  const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  // 搜索历史管理
+  const addToHistory = useCallback((keyword: string) => {
+    const trimmed = keyword.trim();
+    if (!trimmed) return;
+    setSearchHistory(prev => {
+      const filtered = prev.filter(item => item !== trimmed);
+      const updated = [trimmed, ...filtered].slice(0, MAX_HISTORY);
+      localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const removeFromHistory = useCallback((keyword: string) => {
+    setSearchHistory(prev => {
+      const updated = prev.filter(item => item !== keyword);
+      localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const clearHistory = useCallback(() => {
+    setSearchHistory([]);
+    localStorage.removeItem(SEARCH_HISTORY_KEY);
+  }, []);
+
+  const handleHistoryClick = useCallback((keyword: string) => {
+    setSearchQuery(keyword);
+    setShowHistory(false);
+    // 触发搜索
+    const activePlatforms = platforms.filter(p => p.bindStatus === 1 && p.loginStatus === 1);
+    if (activePlatforms.length === 0) {
+      alert('请先绑定并登录至少一个采购平台');
+      navigate('/profile?tab=account');
+      return;
+    }
+    addToHistory(keyword);
+    setSearching(true);
+    setLoading(true);
+    setProductList([]);
+    setDisplayCount(PAGE_SIZE);
+    const taskId = `search_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const taskData = keyword.split(/\s+|,|，/);
+    sendToExtension("BATCH_FETCH", { apiCode: "search", taskId, platforms: activePlatforms, taskData });
+  }, [platforms, navigate, sendToExtension, addToHistory]);
+
+  const handleInputFocus = useCallback(() => {
+    if (historyTimeoutRef.current) {
+      clearTimeout(historyTimeoutRef.current);
+      historyTimeoutRef.current = null;
+    }
+    setShowHistory(true);
+  }, []);
+
+  const handleInputBlur = useCallback(() => {
+    // 延迟关闭，允许点击历史项
+    historyTimeoutRef.current = setTimeout(() => setShowHistory(false), 200);
+  }, []);
 
   return (
-    <div className="w-full relative z-10 pb-20">
-      {/* 沉浸式搜索控制台 */}
+    <div className="w-full min-h-screen bg-gradient-to-b from-slate-50 to-white">
+      {/* 搜索控制台 */}
       <motion.div 
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: "easeOut" }}
-        className="glass-panel p-6 sm:p-8 mb-8 sm:mb-12 flex flex-col items-center justify-center border-t border-white/20 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] relative overflow-hidden"
+        className="sticky top-0 z-30 bg-white/95 backdrop-blur-xl border-b border-gray-100/80 shadow-sm"
       >
-        <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/10 rounded-full blur-[80px]" />
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-purple-500/10 rounded-full blur-[80px]" />
-        
-        <h1 className="text-xl sm:text-3xl font-bold mb-6 sm:mb-8 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500 drop-shadow-[0_0_15px_rgba(0,240,255,0.4)] flex items-center text-center">
-          <FiZap className="mr-2 sm:mr-3 text-cyan-400 shrink-0" />
-          全网药品极速检索
-        </h1>
-
-        <form onSubmit={handleSearch} className="w-full max-w-4xl relative group">
-          <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-purple-500 rounded-2xl blur opacity-20 group-hover:opacity-40 transition-opacity duration-500"></div>
-          <div className="relative flex flex-col sm:flex-row items-stretch sm:items-center bg-slate-900/80 backdrop-blur-xl rounded-2xl border border-white/10 p-1.5 sm:p-1 shadow-inner gap-2 sm:gap-0">
-            <div className="hidden sm:flex pl-5 pr-2">
-              <FiSearch className="text-slate-400 group-hover:text-cyan-400 transition-colors" size={22} />
-            </div>
-            <input 
-              type="text" 
-              placeholder="搜索商品名称、厂家等..." 
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-12 sm:h-14 bg-transparent text-slate-200 placeholder-slate-500 focus:outline-none text-base sm:text-lg font-light px-4 sm:px-0"
-            />
-            <button type="submit" className="h-12 px-8 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-900 font-bold rounded-xl shadow-[0_0_20px_rgba(0,240,255,0.3)] transition-all hover:shadow-[0_0_30px_rgba(0,240,255,0.6)] hover:scale-105 active:scale-95 flex items-center justify-center whitespace-nowrap">
-              <FiSearch className="sm:hidden mr-2" />
-              <span>立即搜索</span>
-            </button>
-          </div>
-        </form>
-      </motion.div>
-
-      {/* 快捷数据面板 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 mb-8 sm:mb-12">
-        {stats.map((stat, i) => (
-          <motion.div 
-            key={i}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.2 + i * 0.1 }}
-            whileHover={{ y: -5, scale: 1.02 }}
-            className={`glass-panel p-6 border-l-4 ${stat.glow} flex items-center justify-between border-t-white/10 border-r-white/10 border-b-white/10 border-l-transparent relative overflow-hidden`}
-          >
-            <div className={`absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b ${stat.color}`} />
-            <div>
-              <p className="text-slate-400 text-sm font-medium mb-1">{stat.label}</p>
-              <h3 className="text-3xl font-bold text-slate-100 font-mono tracking-tight">{stat.value}</h3>
-            </div>
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center bg-gradient-to-br ${stat.color} bg-opacity-10 shadow-inner`}>
-              <stat.icon size={24} className="text-white drop-shadow-md" />
-            </div>
-          </motion.div>
-        ))}
-      </div>
-
-      {/* 热销商品板块 */}
-      <div className="mb-6 sm:mb-8 flex items-center justify-between">
-        <h2 className="text-xl sm:text-2xl font-bold text-slate-100 flex items-center">
-          <div className="w-1 h-5 sm:w-1.5 sm:h-6 bg-cyan-400 rounded-full mr-2 sm:mr-3 shadow-[0_0_10px_rgba(0,240,255,0.8)]"></div>
-          智能推荐商品
-        </h2>
-        <button className="text-cyan-400 hover:text-cyan-300 text-xs sm:text-sm flex items-center hover:drop-shadow-[0_0_8px_rgba(0,240,255,0.8)] transition-all">
-          全部 <span className="ml-1">→</span>
-        </button>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        {productList.map((product, index) => (
-          <motion.div 
-            key={product.id}
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4 + index * 0.1, ease: "easeOut" }}
-            whileHover={{ y: -8 }}
-            className="glass-panel group flex flex-col overflow-hidden hover:border-cyan-500/30 transition-all duration-300 hover:shadow-[0_15px_30px_-10px_rgba(0,240,255,0.2)]"
-          >
-            {/* 商品图片占位（带呼吸光效） */}
-            <div className="h-32 sm:h-48 bg-slate-900/50 relative overflow-hidden flex items-center justify-center">
-              <img src={product.image} alt={product.name} className="max-h-full max-w-full object-contain" />
-              {/* 标签 */}
-              {/* <div className={`absolute top-2 left-2 sm:top-3 sm:left-3 text-slate-900 text-[10px] sm:text-xs font-bold px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md z-10 shadow-lg backdrop-blur-md ${
-                product.color === 'red' ? 'bg-gradient-to-r from-red-500 to-rose-400' :
-                product.color === 'cyan' ? 'bg-gradient-to-r from-cyan-400 to-blue-400' :
-                'bg-gradient-to-r from-purple-500 to-pink-500'
-              }`}>
-                {product.tag}
-              </div> */}
-              
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent to-slate-900/80 z-0"></div>
-              
-              <motion.div 
-                animate={{ scale: [1, 1.05, 1], opacity: [0.3, 0.5, 0.3] }}
-                transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                className="w-20 h-20 sm:w-32 sm:h-32 rounded-full bg-cyan-500/10 blur-[30px] sm:blur-[40px] absolute" 
+        <div className="max-w-7xl mx-auto px-4 py-3">
+          <form onSubmit={handleSearch} className="w-full max-w-2xl mx-auto">
+            <div className="relative flex items-center bg-gray-50/80 rounded-2xl border border-gray-200/60 focus-within:border-blue-400/60 focus-within:bg-white focus-within:shadow-lg focus-within:shadow-blue-500/10 transition-all duration-300">
+              <div className="pl-5 pr-3">
+                <FiSearch className="text-gray-400" size={20} />
+              </div>
+              <input 
+                type="text" 
+                placeholder="搜索药品名称、厂家..." 
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onFocus={handleInputFocus}
+                onBlur={handleInputBlur}
+                className="flex-1 h-12 bg-transparent text-gray-700 placeholder-gray-400 focus:outline-none text-[15px]"
               />
-              <FiShoppingBag className="text-slate-600 opacity-50 group-hover:scale-110 group-hover:text-cyan-400/50 transition-all duration-500 z-10 drop-shadow-xl w-8 h-8 sm:w-12 sm:h-12" />
+              {searchQuery && (
+                <button type="button" onClick={() => setSearchQuery('')} className="p-2 mr-1 text-gray-300 hover:text-gray-500 transition-colors">
+                  <FiX size={18} />
+                </button>
+              )}
+              <button 
+                type="submit" 
+                disabled={searching}
+                className={`h-10 px-6 mr-2 rounded-xl font-medium text-sm transition-all duration-300 flex items-center gap-2 ${
+                  searching 
+                    ? 'bg-gray-100 text-gray-400' 
+                    : 'bg-gradient-to-r from-blue-500 to-indigo-500 text-white hover:from-blue-600 hover:to-indigo-600 shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 active:scale-[0.97]'
+                }`}
+              >
+                {searching ? <><FiRefreshCw className="animate-spin" size={16} />搜索中</> : <><FiSearch size={16} />搜索</>}
+              </button>
             </div>
-            
-            {/* 商品信息 */}
-            <div className="p-3 sm:p-5 flex flex-col flex-grow bg-slate-900/40 relative">
-              {/* 装饰线 */}
-              <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-white/10 to-transparent"></div>
-              
-              <h3 className="text-xs sm:text-sm font-medium text-slate-200 line-clamp-2 h-8 sm:h-10 mb-2 sm:mb-4 group-hover:text-cyan-300 transition-colors leading-tight">{product.name}</h3>
-              
-              <div className="mt-auto">
-                <div className="text-[10px] text-slate-500 mb-0.5 sm:mb-1">系统最优报价</div>
-                <div className="flex items-center sm:items-end justify-between gap-1 sm:gap-0">
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400 font-bold text-base sm:text-xl drop-shadow-[0_0_10px_rgba(52,211,153,0.3)] whitespace-nowrap">
-                    {product.price}
-                  </span>
-                  <button className="glass-button px-2 sm:px-4 py-1 sm:py-1.5 text-[10px] sm:text-xs text-cyan-400 hover:text-slate-900 hover:bg-cyan-400 border-cyan-500/30">
-                    比价
+          </form>
+          
+          {/* 搜索历史下拉面板 */}
+          <AnimatePresence>
+            {showHistory && searchHistory.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                transition={{ duration: 0.2, ease: [0.25, 0.46, 0.45, 0.94] }}
+                className="w-full max-w-2xl mx-auto mt-2 bg-white rounded-2xl shadow-xl shadow-gray-200/60 border border-gray-100/80 overflow-hidden"
+              >
+                <div className="px-4 py-2.5 flex items-center justify-between border-b border-gray-100/80">
+                  <div className="flex items-center gap-2 text-sm font-medium text-gray-500">
+                    <FiClock size={14} className="text-gray-400" />
+                    搜索历史
+                  </div>
+                  <button
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={clearHistory}
+                    className="flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors px-2 py-1 rounded-lg hover:bg-red-50"
+                  >
+                    <FiTrash2 size={12} />
+                    清空
                   </button>
                 </div>
-              </div>
+                <div className="py-1.5 max-h-64 overflow-y-auto">
+                  {searchHistory.map((keyword) => (
+                    <div
+                      key={keyword}
+                      className="group flex items-center justify-between px-4 py-2.5 hover:bg-blue-50/60 transition-colors cursor-pointer"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleHistoryClick(keyword)}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <FiSearch size={13} className="text-gray-300 shrink-0" />
+                        <span className="text-sm text-gray-700 truncate">{keyword}</span>
+                      </div>
+                      <button
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={(e) => { e.stopPropagation(); removeFromHistory(keyword); }}
+                        className="shrink-0 p-1 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all"
+                      >
+                        <FiX size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          
+          <div className="flex justify-center gap-2 mt-3">
+            {['感冒灵', '布洛芬', '阿莫西林', '板蓝根'].map((tag, i) => (
+              <motion.button 
+                key={i}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => setSearchQuery(tag)}
+                className="px-4 py-1.5 text-sm text-gray-500 bg-gray-100/80 rounded-full hover:bg-blue-50 hover:text-blue-600 transition-all duration-200"
+              >
+                {tag}
+              </motion.button>
+            ))}
+          </div>
+        </div>
+      </motion.div>
+
+      <div className="max-w-7xl mx-auto px-4 py-5">
+        {/* 标题栏 */}
+        <div className="mb-5 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-1 h-6 bg-gradient-to-b from-blue-500 to-indigo-500 rounded-full"></div>
+            <h2 className="text-xl font-bold text-gray-800">
+              {productList.length > 0 ? '搜索结果' : '智能推荐'}
+            </h2>
+            {productList.length > 0 && (
+              <span className="text-sm text-gray-500 bg-gray-100 px-3 py-1 rounded-full">
+                共 {productList.length} 件 · 已显示 {displayedList.length}
+              </span>
+            )}
+          </div>
+          
+          {productList.length > 0 && (
+            <div className="flex items-center gap-3">
+              <select 
+                value={sortBy}
+                onChange={(e) => { setSortBy(e.target.value as SortType); setDisplayCount(PAGE_SIZE); }}
+                className="text-sm border border-gray-200 rounded-xl px-4 py-2 bg-white shadow-sm focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-50 transition-all"
+              >
+                <option value="price_asc">💰 价格升序</option>
+                <option value="price_desc">💰 价格降序</option>
+                <option value="stock_desc">📦 库存最多</option>
+                <option value="sales_desc">🔥 销量最高</option>
+              </select>
+              
+              <button 
+                onClick={() => { setProductList([]); setDisplayCount(PAGE_SIZE); }}
+                className="text-sm text-gray-500 hover:text-red-500 bg-white border border-gray-200 px-4 py-2 rounded-xl shadow-sm hover:border-red-200 hover:bg-red-50 transition-all"
+              >
+                清空
+              </button>
             </div>
-          </motion.div>
-        ))}
+          )}
+        </div>
+
+        {/* 商品网格 */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+          <AnimatePresence>
+            {displayedList.map((product, index) => {
+              const mainImage = parseMainImage(product.mainImages);
+              const isFavorite = favorites.has(String(product.id));
+              const discount = getDiscount(product.priceCurrent, product.priceRetail);
+              const hasStock = product.productStatus === '有货' || (product.stockQuantity && product.stockQuantity > 0);
+              
+              return (
+                <motion.div 
+                  key={`${product.sourcePlatform}-${product.id}`}
+                  initial={{ opacity: 0, y: 30 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(index * 0.03, 0.6), duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}
+                  className="group relative bg-white rounded-2xl overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_40px_rgba(0,0,0,0.12)] transition-all duration-500 border border-gray-100/80 hover:border-blue-100"
+                >
+                  {/* 图片区域 */}
+                  <div className="relative h-36 bg-gradient-to-br from-gray-50 via-white to-slate-50 overflow-hidden">
+                    {mainImage ? (
+                      <img 
+                        src={mainImage} 
+                        alt={product.productName || product.commonName}
+                        className="w-full h-full object-contain p-4 transition-all duration-700 group-hover:scale-110 group-hover:rotate-1" 
+                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <FiShoppingBag className="text-gray-200 w-12 h-12" />
+                      </div>
+                    )}
+                    
+                    {/* 悬停遮罩 */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+                    
+                    {/* 折扣角标 */}
+                    {discount && (
+                      <div className="absolute top-0 left-0">
+                        <div className="bg-gradient-to-br from-red-500 to-orange-500 text-white text-[10px] font-bold px-3 py-1.5 rounded-br-xl shadow-lg shadow-red-500/30 flex items-center gap-1">
+                          <FiPercent size={10} />
+                          {discount}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* 平台标签 */}
+                    <div className="absolute top-2.5 right-2.5">
+                      <span className="px-2.5 py-1 text-[10px] font-semibold text-white bg-gradient-to-r from-blue-500 to-indigo-500 rounded-lg shadow-md shadow-blue-500/25 backdrop-blur-sm">
+                        {product.platformName || product.sourcePlatform}
+                      </span>
+                    </div>
+                    
+                    {/* 收藏按钮 */}
+                    <motion.button
+                      whileHover={{ scale: 1.15 }}
+                      whileTap={{ scale: 0.9 }}
+                      onClick={(e) => { e.stopPropagation(); toggleFavorite(String(product.id)); }}
+                      className={`absolute top-2.5 left-2.5 p-2 rounded-xl backdrop-blur-md transition-all duration-300 shadow-md ${
+                        isFavorite 
+                          ? 'bg-red-500 text-white shadow-red-500/30' 
+                          : 'bg-white/90 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100'
+                      }`}
+                    >
+                      <FiHeart size={14} fill={isFavorite ? 'currentColor' : 'none'} />
+                    </motion.button>
+                  </div>
+                  
+                  {/* 信息区域 - flex-col + 固定高度保证底部对齐 */}
+                  <div className="p-3.5 flex flex-col" style={{ minHeight: '180px' }}>
+                    {/* 商品名称 + 规格 */}
+                    <h3 className="text-[13px] font-bold text-gray-800 line-clamp-2 group-hover:text-blue-600 transition-colors leading-snug min-h-[40px]">
+                      {product.productName || product.commonName}
+                      {product.specification && !(product.productName || '').includes(product.specification) && (
+                        <span> {product.specification}</span>
+                      )}
+                    </h3>
+                    
+                    {/* 标签区域 - 固定高度 */}
+                    <div className="flex flex-wrap gap-1 mt-2 min-h-[24px]">
+                      {/* 库存状态 */}
+                      <span className={`px-1.5 py-0.5 text-[10px] font-semibold rounded ${
+                        hasStock 
+                          ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' 
+                          : 'bg-gray-50 text-gray-400 border border-gray-200'
+                      }`}>
+                        {hasStock ? '有货' : '缺货'}
+                      </span>
+                      
+                      {/* 医保 */}
+                      {product.medicareType && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded">
+                          医保
+                        </span>
+                      )}
+                      
+                      {/* 处方药 */}
+                      {product.isPrescriptionDrug === 1 && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded">
+                          Rx
+                        </span>
+                      )}
+                      
+                      {/* 追溯 */}
+                      {product.traceabilityCodeStatus === 1 && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-medium text-indigo-600 bg-indigo-50 border border-indigo-200 rounded">
+                          <FiShield size={9} className="inline mr-0.5" />追溯
+                        </span>
+                      )}
+                      
+                      {/* 平台营销标签 - 使用平台原色 */}
+                      {parseJsonArray(product.marketingTags).map((tag: any, idx: number) => {
+                        const label = tag.text || tag.word || tag.name || '';
+                        if (!label) return null;
+                        return (
+                          <span
+                            key={idx}
+                            className="px-1.5 py-0.5 text-[10px] font-semibold rounded"
+                            style={{
+                              color: tag.textColor || '#666',
+                              backgroundColor: tag.bgColor || '#f5f5f5',
+                              border: `1px solid ${tag.borderColor || '#ddd'}`
+                            }}
+                          >
+                            {label}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    
+                    {/* 厂家 */}
+                    <div className="flex items-center gap-1.5 text-[11px] text-gray-500 mt-2 min-h-[20px]">
+                      <FiTruck size={11} className="shrink-0 text-gray-300" />
+                      <span className="truncate">{product.manufacturer || '未知厂家'}</span>
+                    </div>
+                    
+                    {/* flex-1 撑开，保证价格区域底部对齐 */}
+                    <div className="flex-1" />
+                    
+                    {/* 价格区域 - 底部固定 */}
+                    <div className="pt-2.5 border-t border-gray-100/80">
+                      <div className="flex items-end justify-between">
+                        <div>
+                          <div className="text-[10px] text-gray-400 mb-0.5">
+                            {product.priceAssemble && product.priceAssemble < (product.priceCurrent || 0) ? '活动价' : '批发价'}
+                          </div>
+                          <div className="flex items-baseline gap-1.5">
+                            {product.priceAssemble && product.priceAssemble < (product.priceCurrent || 0) ? (
+                              <>
+                                <span className="text-xl font-extrabold text-red-500">
+                                  ¥{product.priceAssemble}
+                                </span>
+                                <span className="text-[12px] text-gray-400 line-through">
+                                  ¥{product.priceCurrent}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="text-xl font-extrabold text-red-500">
+                                  ¥{product.priceCurrent || '-'}
+                                </span>
+                                {product.priceRetail && product.priceRetail > (product.priceCurrent || 0) && (
+                                  <span className="text-[11px] text-gray-400 line-through">
+                                    ¥{product.priceRetail}
+                                  </span>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <motion.button
+                          whileHover={{ scale: 1.05 }}
+                          whileTap={{ scale: 0.95 }}
+                          onClick={() => {
+                            const activePlatforms = platforms.filter(p => p.bindStatus === 1 && p.loginStatus === 1);
+                            if (activePlatforms.length === 0) {
+                              alert('请先绑定并登录至少一个采购平台');
+                              navigate('/profile?tab=account');
+                              return;
+                            }
+                            const taskId = `compare_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                            sendToExtension("BATCH_FETCH", {
+                              apiType: "search",
+                              taskId,
+                              platforms: activePlatforms,
+                              taskData: [product.productName || product.commonName]
+                            });
+                          }}
+                          className="px-4 py-2 text-[12px] font-semibold text-white bg-gradient-to-r from-blue-500 to-indigo-500 rounded-xl shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 transition-all"
+                        >
+                          比价
+                        </motion.button>
+                      </div>
+                      
+                      {/* 供应商 */}
+                      <div className="flex items-center mt-2 text-[11px] text-gray-400 truncate">
+                        <span className="truncate">{product.shopName}</span>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+        
+        {/* 加载更多 */}
+        {sortedProductList.length > 0 && (
+          <div ref={loadMoreRef} className="py-8 text-center">
+            {loadingMore ? (
+              <div className="flex items-center justify-center gap-2 text-gray-500">
+                <FiRefreshCw className="animate-spin" size={18} />
+                <span className="text-sm">加载中...</span>
+              </div>
+            ) : hasMore ? (
+              <button 
+                onClick={loadMore}
+                className="px-8 py-2.5 text-sm font-medium text-blue-600 bg-blue-50 rounded-full hover:bg-blue-100 transition-colors border border-blue-100"
+              >
+                加载更多 ({sortedProductList.length - displayCount} 件)
+              </button>
+            ) : (
+              <span className="text-sm text-gray-400 bg-gray-100 px-4 py-2 rounded-full">
+                已显示全部 {sortedProductList.length} 件
+              </span>
+            )}
+          </div>
+        )}
+        
+        {/* Loading */}
+        {loading && (
+          <div className="flex flex-col items-center justify-center py-20">
+            <div className="relative w-16 h-16">
+              <div className="absolute inset-0 border-4 border-blue-100 rounded-full"></div>
+              <div className="absolute inset-0 border-4 border-transparent border-t-blue-500 rounded-full animate-spin"></div>
+            </div>
+            <p className="mt-5 text-gray-600 font-medium">正在获取比价数据...</p>
+          </div>
+        )}
+        
+        {/* 空状态 */}
+        {!loading && productList.length === 0 && (
+          <div className="text-center py-20">
+            <div className="w-24 h-24 mx-auto mb-6 bg-gradient-to-br from-gray-100 to-gray-50 rounded-full flex items-center justify-center shadow-inner">
+              <FiShoppingBag className="w-12 h-12 text-gray-300" />
+            </div>
+            <h3 className="text-xl font-bold text-gray-700 mb-2">开始搜索药品</h3>
+            <p className="text-gray-500 mb-8 max-w-sm mx-auto">
+              绑定采购平台后，可同时从多个平台搜索比价
+            </p>
+            <motion.button 
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => navigate('/profile?tab=account')}
+              className="px-8 py-3 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-2xl font-semibold shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/30 transition-all"
+            >
+              绑定采购平台
+            </motion.button>
+          </div>
+        )}
       </div>
+
+      {/* 返回顶部 */}
+      <AnimatePresence>
+        {showBackTop && (
+          <motion.button
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            onClick={scrollToTop}
+            className="fixed bottom-6 right-6 z-50 p-3.5 bg-white rounded-2xl shadow-xl border border-gray-100 text-gray-500 hover:text-blue-500 hover:border-blue-200 hover:shadow-2xl transition-all"
+          >
+            <FiChevronUp size={20} />
+          </motion.button>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

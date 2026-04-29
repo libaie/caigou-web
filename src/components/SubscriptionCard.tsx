@@ -1,3 +1,13 @@
+/**
+ * 修改说明：
+ * 1. 将深色背景改为浅色背景，使用白色或浅色渐变
+ * 2. 调整文字颜色，确保在浅色背景上清晰可读
+ * 3. 特别修改铂金会员（type='2'）的色调，使用更明显的银色/灰色
+ * 4. 修改边框颜色，使用更明显的边框
+ * 5. 调整按钮样式，使其与浅色主题协调
+ * 6. 修复权益描述文字颜色，确保清晰可读
+ */
+
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { type SubscriptionPlanProps } from '../ts/types';
@@ -6,53 +16,61 @@ import { useUser } from '../context/UserContext';
 import { toast } from './Toast';
 
 const SparkleIcon: React.FC = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="mr-3 mt-1 flex-shrink-0 drop-shadow-[0_0_5px_rgba(255,255,255,0.5)]">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="mr-3 mt-1 flex-shrink-0">
     <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round"/>
     <path d="M5 4L5.5 6L7.5 6.5L5.5 7L5 9L4.5 7L2.5 6.5L4.5 6L5 4Z" fill="currentColor" />
   </svg>
 );
 
 // 提取统一样式配置，键名直接对应 API 返回的 dictValue
-const PLAN_STYLES: Record<string, { bg: string; border: string; title: string; price: string; btn: string; icon: string; glow: string; tagBg: string }> = {
+const PLAN_STYLES: Record<string, { bg: string; border: string; title: string; price: string; btn: string; icon: string; glow: string; tagBg: string; text: string; featureText: string }> = {
   '1': { 
-    bg: 'bg-gradient-to-br from-amber-900/40 to-orange-900/10 backdrop-blur-xl', 
-    border: 'border-amber-500/30 hover:border-amber-400', 
-    title: 'text-amber-400', 
-    price: 'text-transparent bg-clip-text bg-gradient-to-r from-amber-200 to-orange-400',
-    btn: 'bg-gradient-to-r from-amber-500 to-orange-600 text-slate-900 shadow-[0_0_15px_rgba(245,158,11,0.3)] hover:shadow-[0_0_25px_rgba(245,158,11,0.6)]',
-    icon: 'text-amber-400',
-    glow: 'bg-amber-500',
-    tagBg: 'bg-gradient-to-r from-amber-400 to-orange-500'
+    bg: 'bg-gradient-to-br from-amber-50 to-orange-50', 
+    border: 'border-amber-200 hover:border-amber-300', 
+    title: 'text-amber-700', 
+    price: 'text-amber-600',
+    btn: 'bg-amber-500 hover:bg-amber-600 text-white shadow-sm',
+    icon: 'text-amber-500',
+    glow: 'bg-amber-100',
+    tagBg: 'bg-amber-500 text-white',
+    text: 'text-amber-700',
+    featureText: 'text-amber-800'
   },
   '2': { 
-    bg: 'bg-gradient-to-br from-slate-700/40 to-slate-900/10 backdrop-blur-xl', 
-    border: 'border-slate-400/30 hover:border-slate-300', 
-    title: 'text-slate-300', 
-    price: 'text-transparent bg-clip-text bg-gradient-to-r from-slate-200 to-slate-400',
-    btn: 'bg-gradient-to-r from-slate-400 to-slate-500 text-slate-900 shadow-[0_0_15px_rgba(148,163,184,0.3)] hover:shadow-[0_0_25px_rgba(148,163,184,0.6)]',
-    icon: 'text-slate-300',
-    glow: 'bg-slate-400',
-    tagBg: 'bg-gradient-to-r from-slate-300 to-slate-400'
+    bg: 'bg-gradient-to-br from-slate-50 to-gray-100', 
+    border: 'border-slate-300 hover:border-slate-400', 
+    title: 'text-slate-700', 
+    price: 'text-slate-600',
+    btn: 'bg-slate-500 hover:bg-slate-600 text-white shadow-sm',
+    icon: 'text-slate-500',
+    glow: 'bg-slate-100',
+    tagBg: 'bg-slate-500 text-white',
+    text: 'text-slate-700',
+    featureText: 'text-slate-800'
   },
   '3': { 
-    bg: 'bg-gradient-to-br from-cyan-900/40 to-blue-900/10 backdrop-blur-xl', 
-    border: 'border-cyan-500/30 hover:border-cyan-400', 
-    title: 'text-cyan-400', 
-    price: 'text-transparent bg-clip-text bg-gradient-to-r from-cyan-200 to-blue-400',
-    btn: 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-900 shadow-[0_0_15px_rgba(0,240,255,0.3)] hover:shadow-[0_0_25px_rgba(0,240,255,0.6)]',
-    icon: 'text-cyan-400',
-    glow: 'bg-cyan-500',
-    tagBg: 'bg-gradient-to-r from-cyan-400 to-blue-500'
+    bg: 'bg-gradient-to-br from-cyan-50 to-blue-50', 
+    border: 'border-cyan-200 hover:border-cyan-300', 
+    title: 'text-cyan-700', 
+    price: 'text-cyan-600',
+    btn: 'bg-cyan-500 hover:bg-cyan-600 text-white shadow-sm',
+    icon: 'text-cyan-500',
+    glow: 'bg-cyan-100',
+    tagBg: 'bg-cyan-500 text-white',
+    text: 'text-cyan-700',
+    featureText: 'text-cyan-800'
   },
   'default': { 
-    bg: 'bg-gradient-to-br from-gray-800/40 to-gray-900/10 backdrop-blur-xl', 
-    border: 'border-gray-500/30 hover:border-gray-400', 
-    title: 'text-gray-300', 
-    price: 'text-transparent bg-clip-text bg-gradient-to-r from-gray-300 to-gray-400',
-    btn: 'bg-gradient-to-r from-gray-500 to-gray-600 text-white shadow-md',
-    icon: 'text-gray-400',
-    glow: 'bg-gray-500',
-    tagBg: 'bg-gradient-to-r from-gray-500 to-gray-600'
+    bg: 'bg-gradient-to-br from-gray-50 to-gray-100', 
+    border: 'border-gray-200 hover:border-gray-300', 
+    title: 'text-gray-700', 
+    price: 'text-gray-600',
+    btn: 'bg-gray-500 hover:bg-gray-600 text-white shadow-sm',
+    icon: 'text-gray-500',
+    glow: 'bg-gray-100',
+    tagBg: 'bg-gray-500 text-white',
+    text: 'text-gray-700',
+    featureText: 'text-gray-800'
   }
 };
 
@@ -101,11 +119,11 @@ export const SubscriptionCard: React.FC<SubscriptionPlanProps> = ({ id, title, c
   };
 
   return (
-    <div className={`rounded-2xl border ${styles.border} ${styles.bg} p-5 sm:p-6 relative flex flex-col h-full shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)] transition-all duration-300 hover:-translate-y-2 group overflow-hidden`}>
+    <div className={`rounded-2xl border ${styles.border} ${styles.bg} p-5 sm:p-6 relative flex flex-col h-full shadow-sm transition-all duration-300 hover:-translate-y-2 group overflow-hidden`}>
       <div className={`absolute top-0 right-0 w-32 h-32 rounded-full blur-[50px] opacity-20 group-hover:opacity-40 transition-opacity ${styles.glow}`}></div>
 
       {tag && (
-        <div className={`absolute top-0 right-0 text-slate-900 text-[10px] sm:text-xs font-bold px-3 sm:px-4 py-1 sm:py-1.5 rounded-bl-xl rounded-tr-2xl shadow-sm z-10 ${styles.tagBg}`}>
+        <div className={`absolute top-0 right-0 text-white text-[10px] sm:text-xs font-bold px-3 sm:px-4 py-1 sm:py-1.5 rounded-bl-xl rounded-tr-2xl shadow-sm z-10 ${styles.tagBg}`}>
           {tag}
         </div>
       )}
@@ -113,18 +131,18 @@ export const SubscriptionCard: React.FC<SubscriptionPlanProps> = ({ id, title, c
       <div className="text-center mb-6 sm:mb-8 relative z-10">
         <h3 className={`text-lg sm:text-xl font-bold mb-3 sm:mb-4 tracking-wide ${styles.title}`}>{title}</h3>
         <div className="flex items-baseline justify-center gap-2">
-          <span className={`text-3xl sm:text-4xl font-bold font-mono tracking-tighter drop-shadow-md ${styles.price}`}>¥{currentPrice}</span>
-          <span className="text-slate-500 text-xs sm:text-sm line-through">¥{originalPrice}</span>
+          <span className={`text-3xl sm:text-4xl font-bold font-mono tracking-tighter ${styles.price}`}>¥{currentPrice}</span>
+          <span className="text-gray-400 text-xs sm:text-sm line-through">¥{originalPrice}</span>
         </div>
-        <div className="text-slate-400 text-[10px] sm:text-xs mt-2 sm:mt-3 bg-white/5 inline-block px-3 py-1 rounded-full border border-white/10">有效期: {validDays}</div>
+        <div className={`text-xs sm:text-xs mt-2 sm:mt-3 inline-block px-3 py-1 rounded-full border ${styles.border} ${styles.text}`}>有效期: {validDays}</div>
       </div>
       
       <div className="flex-1 mt-1 sm:mt-2 relative z-10">
         <ul className="space-y-0">
           {features.map((feature, idx) => (
-            <li key={idx} className={`flex items-start text-xs sm:text-sm text-slate-300 border-b border-white/10 py-3 sm:py-3.5 last:border-0 group-hover:text-slate-200 transition-colors ${styles.icon}`}>
+            <li key={idx} className={`flex items-start text-xs sm:text-sm border-b border-gray-100 py-3 sm:py-3.5 last:border-0 transition-colors ${styles.featureText}`}>
               <SparkleIcon />
-              <span className="leading-relaxed font-light">{feature}</span>
+              <span className="leading-relaxed font-medium">{feature}</span>
             </li>
           ))}
         </ul>

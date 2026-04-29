@@ -1,3 +1,10 @@
+/**
+ * 修改说明：
+ * 1. 订单信息部分样式与会员卡片颜色保持一致
+ * 2. 根据会员等级动态应用对应的背景、边框和文字颜色
+ * 3. 优化订单信息卡片的视觉效果
+ */
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'motion/react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -124,15 +131,15 @@ const OrderPay: React.FC = () => {
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
             transition={{ type: 'spring', damping: 12 }}
-            className="w-20 h-20 rounded-full bg-emerald-500/20 flex items-center justify-center mx-auto mb-6"
+            className="w-20 h-20 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-6"
           >
-            <FiCheckCircle size={40} className="text-emerald-400" />
+            <FiCheckCircle size={40} className="text-emerald-500" />
           </motion.div>
-          <h2 className="text-2xl font-bold text-slate-100 mb-2">支付成功</h2>
-          <p className="text-slate-400 mb-8">会员权益已生效，正在为您跳转...</p>
+          <h2 className="text-2xl font-bold text-slate-800 mb-2">支付成功</h2>
+          <p className="text-slate-500 mb-8">会员权益已生效，正在为您跳转...</p>
           <button
             onClick={() => navigate('/profile')}
-            className="px-8 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-900 font-bold rounded-xl shadow-[0_0_20px_rgba(52,211,153,0.3)] hover:shadow-[0_0_30px_rgba(52,211,153,0.5)] transition-all hover:scale-105 active:scale-95"
+            className="px-8 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-lg shadow-sm hover:shadow-md transition-all hover:scale-105 active:scale-95"
           >
             前往个人中心
           </button>
@@ -147,22 +154,22 @@ const OrderPay: React.FC = () => {
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
             transition={{ type: 'spring', damping: 12 }}
-            className="w-20 h-20 rounded-full bg-red-500/20 flex items-center justify-center mx-auto mb-6"
+            className="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-6"
           >
-            <FiXCircle size={40} className="text-red-400" />
+            <FiXCircle size={40} className="text-red-500" />
           </motion.div>
-          <h2 className="text-2xl font-bold text-slate-100 mb-2">订单已过期</h2>
-          <p className="text-slate-400 mb-8">该订单因超时未支付已失效，请重新下单</p>
+          <h2 className="text-2xl font-bold text-slate-800 mb-2">订单已过期</h2>
+          <p className="text-slate-500 mb-8">该订单因超时未支付已失效，请重新下单</p>
           <div className="flex gap-3 justify-center">
             <button
               onClick={() => navigate('/profile')}
-              className="px-6 py-3 bg-white/5 hover:bg-white/10 text-slate-300 font-medium rounded-xl border border-white/10 transition-all"
+              className="px-6 py-3 bg-white hover:bg-slate-50 text-slate-600 font-medium rounded-lg border border-slate-200 transition-all"
             >
               返回个人中心
             </button>
             <button
               onClick={() => navigate('/profile')}
-              className="px-6 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-900 font-bold rounded-xl shadow-[0_0_15px_rgba(0,240,255,0.3)] hover:shadow-[0_0_25px_rgba(0,240,255,0.5)] transition-all hover:scale-105 active:scale-95"
+              className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm hover:shadow-md transition-all hover:scale-105 active:scale-95"
             >
               重新订阅
             </button>
@@ -180,7 +187,7 @@ const OrderPay: React.FC = () => {
             <circle
               cx="60" cy="60" r="54"
               fill="none"
-              stroke="rgba(255,255,255,0.05)"
+              stroke="rgba(0,0,0,0.05)"
               strokeWidth="8"
             />
             <circle
@@ -195,29 +202,29 @@ const OrderPay: React.FC = () => {
             />
             <defs>
               <linearGradient id="countdown-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#06b6d4" />
+                <stop offset="0%" stopColor="#3b82f6" />
                 <stop offset="100%" stopColor="#8b5cf6" />
               </linearGradient>
             </defs>
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <FiClock size={20} className="text-cyan-400 mb-1" />
-            <span className="text-2xl font-mono font-bold text-slate-100">
+            <FiClock size={20} className="text-blue-500 mb-1" />
+            <span className="text-2xl font-mono font-bold text-slate-800">
               {formatCountdown(countdown)}
             </span>
           </div>
         </div>
 
-        <h2 className="text-xl font-bold text-slate-100 mb-2">等待支付</h2>
-        <p className="text-slate-400 text-sm mb-6">
-          请在 <span className="text-cyan-400 font-bold">{formatCountdown(countdown)}</span> 内完成支付，超时订单将自动失效
+        <h2 className="text-xl font-bold text-slate-800 mb-2">等待支付</h2>
+        <p className="text-slate-500 text-sm mb-6">
+          请在 <span className="text-blue-600 font-bold">{formatCountdown(countdown)}</span> 内完成支付，超时订单将自动失效
         </p>
 
-        {/* 订单信息 */}
-        <div className="bg-slate-800/60 rounded-xl border border-white/5 p-5 text-left mb-6 max-w-xs mx-auto">
+        {/* 订单信息 - 使用会员卡片颜色 */}
+        <div className={`${levelColor.bg} rounded-xl border ${levelColor.border} p-5 text-left mb-6 max-w-xs mx-auto`}>
           <div className="flex justify-between items-center mb-3">
             <span className="text-slate-500 text-sm">订单号</span>
-            <span className="text-slate-300 text-sm font-mono">{orderNo}</span>
+            <span className={`${levelColor.text} text-sm font-mono`}>{orderNo}</span>
           </div>
           <div className="flex justify-between items-center mb-3">
             <span className="text-slate-500 text-sm">套餐</span>
@@ -225,13 +232,13 @@ const OrderPay: React.FC = () => {
           </div>
           <div className="flex justify-between items-center">
             <span className="text-slate-500 text-sm">金额</span>
-            <span className="text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">
+            <span className="text-xl font-bold text-emerald-600">
               ¥{price || '0.00'}
             </span>
           </div>
         </div>
 
-        <p className="text-slate-500 text-xs mb-4">
+        <p className="text-slate-400 text-xs mb-4">
           页面每 5 秒自动检测支付状态
         </p>
 
@@ -239,14 +246,14 @@ const OrderPay: React.FC = () => {
           <button
             onClick={() => fetchStatus(true)}
             disabled={loading}
-            className="px-6 py-3 bg-white/5 hover:bg-white/10 text-slate-300 font-medium rounded-xl border border-white/10 transition-all flex items-center disabled:opacity-50"
+            className="px-6 py-3 bg-white hover:bg-slate-50 text-slate-600 font-medium rounded-lg border border-slate-200 transition-all flex items-center disabled:opacity-50"
           >
             <FiRefreshCw size={16} className={`mr-2 ${loading ? 'animate-spin' : ''}`} />
             刷新状态
           </button>
           <button
             onClick={() => navigate('/profile')}
-            className="px-6 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-900 font-bold rounded-xl shadow-[0_0_15px_rgba(0,240,255,0.3)] hover:shadow-[0_0_25px_rgba(0,240,255,0.5)] transition-all hover:scale-105 active:scale-95"
+            className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-sm hover:shadow-md transition-all hover:scale-105 active:scale-95"
           >
             已完成支付
           </button>
@@ -256,21 +263,17 @@ const OrderPay: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[70vh] flex items-center justify-center px-4">
+    <div className="min-h-[70vh] flex items-center justify-center px-4 bg-slate-50">
       <motion.div
-        initial={{ opacity: 0, y: 30, scale: 0.95 }}
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.5 }}
-        className="glass-panel w-full max-w-md p-8 sm:p-10 rounded-2xl border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.5)] relative overflow-hidden"
+        className="bg-white w-full max-w-md p-8 sm:p-10 rounded-xl border border-slate-200 shadow-lg relative overflow-hidden"
       >
-        {/* 氛围光晕 */}
-        <div className="absolute -top-20 -right-20 w-40 h-40 bg-cyan-500/20 rounded-full blur-[60px] pointer-events-none" />
-        <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-purple-500/20 rounded-full blur-[60px] pointer-events-none" />
-
         {/* 返回按钮 */}
         <button
           onClick={() => navigate(-1)}
-          className="absolute top-4 left-4 text-slate-400 hover:text-slate-200 transition-colors flex items-center text-sm z-10"
+          className="absolute top-4 left-4 text-slate-500 hover:text-slate-700 transition-colors flex items-center text-sm z-10"
         >
           <FiArrowLeft size={16} className="mr-1" />
           返回

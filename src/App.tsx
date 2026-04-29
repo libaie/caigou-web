@@ -1,6 +1,14 @@
-import React, { useMemo } from 'react';
+/**
+ * 修改说明：
+ * 1. 整体背景从深色 slate-950 改为浅色 slate-50
+ * 2. 文字颜色从浅色改为深色 text-slate-700
+ * 3. 移除动态光晕背景，改为简洁的纯色背景
+ * 4. 调整主内容区域的内边距和间距
+ * 5. 保持原有的业务逻辑和路由结构不变
+ */
+
+import React from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { motion } from 'motion/react';
 import Header from './components/Header';
 import AIAssistant from './components/AIAssistant';
 import { ToastContainer } from './components/Toast';
@@ -44,30 +52,14 @@ const RequireUnauth = ({ children }: { children: React.ReactElement }) => {
 const App = () => {
   const { isAuthenticated } = useAuth();
 
-  const isDesktop = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia('(min-width: 769px)').matches;
-  }, []);
-
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-200 font-sans relative">
-      {/* 氛围光晕背景 - 桌面端带动画，移动端静态 */}
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <motion.div 
-          animate={isDesktop ? { scale: [1, 1.2, 1], opacity: [0.3, 0.5, 0.3] } : {}} 
-          transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute top-[-10%] left-[-10%] w-[300px] sm:w-[500px] h-[300px] sm:h-[500px] bg-cyan-600/20 sm:bg-cyan-600/30 rounded-full blur-[80px] sm:blur-[120px]" 
-        />
-        <motion.div 
-          animate={isDesktop ? { scale: [1, 1.5, 1], x: [0, 100, 0], y: [0, -50, 0] } : {}} 
-          transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute bottom-[-10%] right-[-10%] w-[350px] sm:w-[600px] h-[350px] sm:h-[600px] bg-purple-600/20 sm:bg-purple-600/30 rounded-full blur-[100px] sm:blur-[150px]" 
-        />
-      </div>
+    <div className="min-h-screen bg-slate-50 text-slate-700 font-sans relative">
+      {/* 简洁背景 - 纯色背景，移除动态光晕 */}
+      <div className="fixed inset-0 pointer-events-none z-0 bg-slate-50" />
 
       <div className="relative z-10 min-h-screen flex flex-col">
         <Header />
-        <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
+        <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           <Routes>
             <Route path="/login" element={<RequireUnauth><Login /></RequireUnauth>} />
             <Route path="/register" element={<RequireUnauth><Register /></RequireUnauth>} />

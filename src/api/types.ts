@@ -94,6 +94,7 @@ export interface PlatformApi {
   apiUrl: string;
   apiMethod: string;
   contentType?: string;
+  dataEncrypt?: number;
   headers?: string;
   buildBody?: string;
   queryParams?: string;
@@ -103,8 +104,12 @@ export interface PlatformApi {
   pageSizeField?: string;
   defaultPageSize?: number;
   apiType?: string;
+  entryPath?: string;
   isActive?: number;
   sortOrder?: number;
+  usePageSign?: number;  // 是否使用页面签名: 0-否 1-是
+  signScript?: string;   // 签名脚本代码
+  encryptDataPath?: string;  // 加密数据路径，如 data.o
 }
 
 // 用户平台关联
@@ -207,6 +212,8 @@ export interface SubscriptionListRes {
 // 数据解密请求
 export interface DecryptDataReq {
   platformCode: String;
+  apiCode: String;
   dataEncryptType: number; // 0:不加密 1:AES加密
-  encryptData: string;
+  responseData: string;
+  dataSource?: number; // 0:用户前端（不返回原始数据） 1:服务后台（返回原始数据）
 }

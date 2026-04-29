@@ -28,7 +28,7 @@ console.log("🔗 [桥接器] Content Script 已注入，当前 URL:", window.lo
 const SEEN_PUSH = new Set();
 
 function fingerprint(msg) {
-    return `${msg.action}-${msg.platform || ''}-${msg.taskId || ''}-${msg.token || ''}`;
+    return `${msg.action}-${msg.platform || msg.platformCode || ''}-${msg.taskId || ''}-${msg.token || ''}`;
 }
 
 // ==========================================

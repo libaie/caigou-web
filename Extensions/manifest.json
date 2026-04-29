@@ -22,7 +22,8 @@
     "https://*.yaoex.com/*",
     "https://*.xmyc.com.cn/*",
     "https://*.1yaocheng.com/*",
-    "https://*.mhyy.com/*"
+    "https://*.mhyy.com/*",
+    "http://8.152.160.105:8585/*"
   ],
   "action": {},
   "background": {
@@ -33,7 +34,8 @@
       "matches": [
         "http://localhost:5173/*",
         "https://cg.sutk.dpdns.org/*",
-        "https://*.cg.sutk.dpdns.org/*"
+        "https://*.cg.sutk.dpdns.org/*",
+        "http://8.152.160.105:8585/*"
       ],
       "js": ["bridge.js"]
     },

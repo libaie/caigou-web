@@ -162,3 +162,16 @@ export const apiSyncPlatformToken = (platformId: number, token: string|null, tok
 // 4.7 数据解密（部分平台数据加密返回，需调用此接口解密）
 export const apiDecryptData = (data: Types.DecryptDataReq): Promise<Types.ApiResponse> =>
   request.post('/yy/platform/data/decrypt', data);
+
+
+// =========================================
+// 商品模块 (YyStandardProductController)
+// =========================================
+
+// 5.1 触发采集各平台推荐商品并返回标准化数据（页面刷新时调用）
+export const apiGetRecommendProducts = (params?: { pageSize?: number }): Promise<Types.ApiResponse> =>
+  request.get('/yy/product/recommend', { params });
+
+// 5.2 搜索商品
+export const apiSearchProducts = (keyword: string, params?: { page?: number; pageSize?: number }): Promise<Types.ApiResponse> =>
+  request.get('/yy/product/search', { params: { keyword, ...params } });
